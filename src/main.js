@@ -66,8 +66,7 @@ function build(mode) {
   }
   if (mode === 'kuramoto') S.dispBox = chartBox(r, 'Decay rates about synchrony, λₘ', CHARTHELP.kdisp);
   $('legend').innerHTML = VIEWNOTE[S.view] || { mips: '<b>Each disc is a self-propelled particle.</b> Yellow: six neighbours (dense phase); blue: none (gas).', nrch: '<b>Field φ₁ or φ₂.</b> Orange positive, blue negative. With α above the exceptional point the pattern travels.', nematic: '<b>Hue is the director angle,</b> brightness the order S. Dark points are ±½ defects.', kuramoto: '<b>Chimera:</b> identical oscillators split into a phase-locked group and a drifting group.' }[mode];
-  const first = exps.querySelector('button'); first.classList.add('on'); watch.innerHTML = `<b>Watch for:</b> ${G.experiments[0].watch}`;
-  init();
+  runExp(G.experiments[0], exps.querySelector('button'));
 }
 function controls() {
   const box = $('params'); box.innerHTML = ''; box.append(el('h3', {}, 'Parameters'));
