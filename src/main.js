@@ -202,8 +202,15 @@ function alloyPanel(c) {
     ['interdiffusion coefficient, log₁₀ D (m²/s)', { min: -25, max: -14, step: 0.1, value: m.logD, fmt: (v) => ' ' + v }, (v) => { m.logD = v; }],
   ], () => {
     const u = S.units(), sm = S.lin && S.lin.sm;
-    if ((S.p.chi || S.p.alpha) && sm) { const g = sm.spectralAbscissa > 0; u.wavelength = g ? ((2 * Math.PI) / sm.fastest.k) * u.L : null; u.efold = g ? u.T / sm.spectralAbscissa : null; } // coupled fields: use the full two-field linearisation
-    return `One model length = ξ/√κ = ${fmtLength(u.L)}, one model time = ${fmtTime(u.T)}; box side = ${fmtLength(u.box * u.L)}.` + (u.wavelength ? ` Linear theory then predicts a spinodal wavelength of <b>${fmtLength(u.wavelength)}</b> growing e-fold every <b>${fmtTime(u.efold)}</b> at this composition.` : ' The uniform state is linearly stable here: no spontaneous decomposition.') + ' The defaults put few-nanometre decomposition on a scale of hours to tens of hours, the regime of Fe–Cr aged at 500 °C; they are an order-of-magnitude choice, not a fitted diffusivity.' + (S.p.alpha ? ' With α ≠ 0 the same scales are applied, but the model is then no longer an alloy.' : '');
+    const pred = (rate, k) => (rate > 0 ? { wavelength: ((2 * Math.PI) / k) * u.L, efold: u.T / rate } : { wavelength: null, efold: null });
+    let two = '';
+    if (S.p.chi || S.p.alpha) { if (sm) Object.assign(u, pred(sm.spectralAbscissa, sm.fastest.k)); } // coupled fields: the full two-field linearisation
+    else { // uncoupled: each field has its own branch; take the fastest mode the grid resolves
+      const best = (j) => family('nrch', S.p).reduce((b, f) => (f.J[j] > b.J[j] ? f : b));
+      const b1 = best(0), b2 = best(3), q = pred(b2.J[3], b2.k); Object.assign(u, pred(b1.J[0], b1.k));
+      if (q.wavelength) two = ` The uncoupled second field φ₂ ${u.wavelength ? 'also decomposes' : 'is unstable and decomposes'}, at ${fmtLength(q.wavelength)} every ${fmtTime(q.efold)}.`;
+    }
+    return `One model length = ξ/√κ = ${fmtLength(u.L)}, one model time = ${fmtTime(u.T)}; box side = ${fmtLength(u.box * u.L)}.` + (u.wavelength ? ` Linear theory then predicts a spinodal wavelength of <b>${fmtLength(u.wavelength)}</b> growing e-fold every <b>${fmtTime(u.efold)}</b> at this composition.` : (S.p.chi || S.p.alpha ? ' The uniform state' : ' φ₁') + ' is linearly stable here: no spontaneous decomposition.') + two + ' The defaults put few-nanometre decomposition on a scale of hours to tens of hours, the regime of Fe–Cr aged at 500 °C; they are an order-of-magnitude choice, not a fitted diffusivity.' + (S.p.alpha ? ' With α ≠ 0 the same scales are applied, but the model is then no longer an alloy.' : '');
   });
 }
 function nematicPanel(c) {
