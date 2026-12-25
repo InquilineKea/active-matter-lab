@@ -46,7 +46,7 @@ self.onmessage = ({ data }) => {
       if (running) tick(gen);
     } else if (d.type === 'set') { model.set(d.params); if (ly) ly.shadow.set(d.params); }
     else if (d.type === 'cap') cap = d.cap || Infinity;
-    else if (d.type === 'run') { const was = running; running = d.on; if (running && !was) tick(gen); }
+    else if (d.type === 'run') { const was = running; running = d.on; if (running && !was) tick(gen); else if (was && !running && model) { postFrame(); postStats(); } } // show the state the model actually stopped in
     else if (d.type === 'step') { advance(d.n); postFrame(); postStats(); }
     else if (d.type === 'lyap') { ly = d.on ? new Lyapunov(model) : null; }
     else if (d.type === 'verify') { runAll((group, results) => self.postMessage({ type: 'verify', group, results })); self.postMessage({ type: 'verifyDone' }); }

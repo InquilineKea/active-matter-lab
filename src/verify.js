@@ -41,6 +41,14 @@ export const CHECKS = [
     const out = [];
     let m = new ABP({ ...defaults(ABP), N: 800, phi: 0.7, v0: 0, Dt: 0, k: 40 }, 5), c0 = m.centre(); m.step(400); let c1 = m.centre();
     out.push(check('MIPS', 'centre of mass with pair forces only (drift)', Math.hypot(c1[0] - c0[0], c1[1] - c0[1]), 0, 1e-10, 'abs'));
+    { // materials diagnostics: a triangular-lattice patch has psi6 = 1 in its interior; uniform random points have g(r) = 1
+      const nx = 12, ny = 12, t = new ABP({ ...defaults(ABP), N: nx * ny, phi: 0.1 }, 1);
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { t.x[j * nx + i] = 5 + i + 0.5 * (j % 2); t.y[j * nx + i] = 5 + j * Math.sqrt(3) / 2; }
+      const [hr, hi] = t.hexatic(), q = 6 * nx + 6;
+      out.push(check('MIPS', 'hexatic order ψ₆ inside a triangular crystal', Math.hypot(hr[q], hi[q]), 1, 1e-12));
+      const g = new ABP({ ...defaults(ABP), N: 4000, phi: 0.3 }, 3).gr().g;
+      out.push(check('MIPS', 'radial distribution g(r) of uniform random points (mean over r < 4)', g.reduce((x, y) => x + y) / g.length, 1, 0.02));
+    }
     out.push(check('MIPS', 'overlaps relax: mean speed falls under repulsion', m.speed < 1 ? 1 : 0, 1, 0));
     const p = { ...defaults(ABP), N: 6000, phi: 0.5, v0: 1, Pe: 1, Dt: 0.1, k: 0, dt: 0.005 };
     m = new ABP(p, 9); const x0 = m.x.slice(), y0 = m.y.slice(); m.step(1000);
@@ -56,6 +64,12 @@ export const CHECKS = [
     out.push(check('NRCH', 'mass of φ₁ after 1500 steps (drift)', c1['mass φ₁'] - c0['mass φ₁'], 0, 1e-12, 'abs'));
     out.push(check('NRCH', 'mass of φ₂ after 1500 steps (drift)', c1['mass φ₂'] - c0['mass φ₂'], 0, 1e-12, 'abs'));
     out.push(check('NRCH', 'pattern forms (variance of φ₁ > 0.1)', m.stats().var1 > 0.1 ? 1 : 0, 1, 0));
+    { // passive limit = Cahn-Hilliard alloy model: free energy never rises, early structure-factor peak near Cahn's fastest mode
+      m = new NRCH({ ...base, chi: 0, alpha: 0, dt: 0.05 }, 2); let Fp = Infinity, up = 0, pk = 0;
+      for (let i = 0; i < 100; i++) { m.step(50); const F = m.stats().F; if (F > Fp + 1e-12) up++; Fp = F; if (i === 3) { const sp = m.spectrum(0); let b = 1; for (let q = 1; q < sp.length; q++) if (sp[q] > sp[b]) b = q; pk = (b * 2 * Math.PI) / 64; } }
+      out.push(check('NRCH', 'binary alloy (α = 0): free-energy increases in 100 samples to t = 250', up, 0, 0, 'abs'));
+      out.push(check('NRCH', 'binary alloy: structure-factor peak at t = 10 against Cahn fastest mode 1/√(2κ)', pk, Math.SQRT1_2, 0.15, 'abs'));
+    }
     for (const [label, pp, i, j] of [['reciprocal, real', { chi: 0.3, alpha: 0, m1: 0, m2: 0 }, 5, 3], ['non-reciprocal, oscillatory', { chi: 0.1, alpha: 0.7, m1: 0.1, m2: -0.2 }, 6, 0], ['stable off-critical', { chi: 0.2, alpha: 0.5, m1: 0.7, m2: 0.7 }, 4, 4]]) {
       const p = { ...base, ...pp, dt: 0.005 }; m = new NRCH(p, 1, true);
       const k2 = m.grid.k2[j * 64 + i], r = modeGrowth(m, [p.m1, p.m2], i, j, nrchJ(p, k2), 2);

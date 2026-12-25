@@ -21,10 +21,11 @@ export class ABP {
     'Dilute, high Pe (below binodal)': { Pe: 100, phi: 0.2, v0: 1 },
     'Passive discs (v₀ = 0, thermal)': { v0: 0, Dt: 0.05, phi: 0.55 },
   };
-  static views = { nb: 'neighbour count', theta: 'orientation' };
+  static views = { nb: 'neighbour count', psi6: 'crystal grains (hexatic order ψ₆)', theta: 'orientation' };
   static charts = [
     { title: 'Dense-phase and largest-cluster fraction', keys: { dense: ['dense fraction', '#58a6ff'], cluster: ['largest cluster', '#ffb000'] }, yr: [0, 1.02] },
     { title: 'Mean speed / v₀ and polar order', keys: { speed: ['⟨|v|⟩/v₀', '#3ddc84'], polar: ['|⟨e⟩|', '#d2a8ff'] }, yr: [0, 1.02] },
+    { title: 'Crystalline (hexatic) order', keys: { psi6: ['⟨|ψ₆|⟩ local', '#ff5c5c'], psi6g: ['|⟨ψ₆⟩| global', '#8b96a5'] }, yr: [0, 1.02] },
   ];
   static rc = 1.15; // neighbour-count range
   constructor(p, seed = 1, empty = false) {
@@ -96,6 +97,31 @@ export class ABP {
   }
   centre() { let sx = 0, sy = 0; for (let i = 0; i < this.N; i++) { sx += this.x[i]; sy += this.y[i]; } return [sx / this.N, sy / this.N]; }
   conserved() { let sx = 0, sy = 0; for (let i = 0; i < this.N; i++) { sx += this.fx[i]; sy += this.fy[i]; } return { 'particle number': this.N, 'net pair force x': sx, 'net pair force y': sy }; }
+  // psi6_i = (1/n_i) sum_j exp(6 i angle_ij) over neighbours within rc: 1 on a perfect triangular lattice
+  hexatic() {
+    const N = this.N, re = (this.h6r ||= new Float64Array(N)), im = (this.h6i ||= new Float64Array(N)), cnt = (this.h6n ||= new Uint8Array(N));
+    re.fill(0); im.fill(0); cnt.fill(0);
+    this.pairs((i, j, dx, dy, r2) => {
+      const c = dx / Math.sqrt(r2), c2 = c * c, c6 = 32 * c2 * c2 * c2 - 48 * c2 * c2 + 18 * c2 - 1; // cos 6a
+      const s = dy / Math.sqrt(r2), s6 = s * c * (32 * c2 * c2 - 32 * c2 + 6); // sin 6a
+      re[i] += c6; im[i] += s6; re[j] += c6; im[j] += s6; cnt[i]++; cnt[j]++; // 6a is the same seen from either end
+    });
+    for (let i = 0; i < N; i++) if (cnt[i] > 1) { re[i] /= cnt[i]; im[i] /= cnt[i]; } else re[i] = im[i] = 0;
+    return [re, im];
+  }
+  // radial distribution function out to r = 4 diameters, 80 bins
+  gr() {
+    const { N, L, nc, head, next, x, y } = this, cs = L / nc, R = Math.min(Math.ceil(4 / cs), (nc - 1) >> 1), rm = Math.min(4, R * cs), nb = 80, h = new Float64Array(nb), rm2 = rm * rm;
+    this.pairs(() => {}); // refresh the cell lists
+    for (let cy = 0; cy < nc; cy++) for (let cx = 0; cx < nc; cx++) for (let i = head[cy * nc + cx]; i >= 0; i = next[i])
+      for (let oy = -R; oy <= R; oy++) for (let ox = -R; ox <= R; ox++) for (let j = head[((cy + oy + nc) % nc) * nc + ((cx + ox + nc) % nc)]; j >= 0; j = next[j]) {
+        if (j <= i) continue;
+        let dx = x[j] - x[i], dy = y[j] - y[i]; dx -= L * Math.round(dx / L); dy -= L * Math.round(dy / L);
+        const r2 = dx * dx + dy * dy; if (r2 < rm2) h[Math.floor((Math.sqrt(r2) / rm) * nb)] += 2;
+      }
+    const rho = N / (L * L), dr = rm / nb;
+    return { r: Array.from(h, (_, b) => (b + 0.5) * dr), g: Array.from(h, (v, b) => v / (N * rho * 2 * Math.PI * (b + 0.5) * dr * dr)) };
+  }
   histogram() { // local packing fraction on a coarse grid
     const { N, L, x, y } = this, m = Math.max(4, Math.round(L / 5)), cnt = new Float64Array(m * m), bins = new Float64Array(24), a = (L / m) ** 2;
     for (let i = 0; i < N; i++) cnt[(Math.floor(((y[i] / L) - Math.floor(y[i] / L)) * m) % m) * m + (Math.floor(((x[i] / L) - Math.floor(x[i] / L)) * m) % m)]++;
@@ -109,11 +135,13 @@ export class ABP {
     this.pairs((i, j, dx, dy, r2) => { if (r2 < 1.1) { const a = find(i), b = find(j); if (a !== b) { par[a] = b; size[b] += size[a]; } } });
     let big = 0, dense = 0, cx = 0, cy = 0;
     for (let i = 0; i < N; i++) { if (par[i] === i && size[i] > big) big = size[i]; if (nbr[i] >= 4) dense++; cx += Math.cos(th[i]); cy += Math.sin(th[i]); }
-    return { dense: dense / N, cluster: big / N, speed: this.p.v0 > 0 ? this.speed / this.p.v0 : 0, polar: Math.hypot(cx, cy) / N, hist: this.histogram() };
+    const [hr, hi] = this.hexatic(); let ha = 0, gr = 0, gi = 0;
+    for (let i = 0; i < N; i++) { ha += Math.hypot(hr[i], hi[i]); gr += hr[i]; gi += hi[i]; }
+    return { psi6: ha / N, psi6g: Math.hypot(gr, gi) / N, gr: this.gr(), dense: dense / N, cluster: big / N, speed: this.p.v0 > 0 ? this.speed / this.p.v0 : 0, polar: Math.hypot(cx, cy) / N, hist: this.histogram() };
   }
   frame() {
-    const { N, L, x, y, th, nbr } = this, pos = new Float32Array(2 * N), col = new Float32Array(2 * N);
-    for (let i = 0; i < N; i++) { pos[2 * i] = x[i] / L - Math.floor(x[i] / L); pos[2 * i + 1] = y[i] / L - Math.floor(y[i] / L); col[2 * i] = nbr[i]; col[2 * i + 1] = th[i]; }
+    const { N, L, x, y, th, nbr } = this, pos = new Float32Array(2 * N), col = new Float32Array(4 * N), [hr, hi] = this.hexatic();
+    for (let i = 0; i < N; i++) { pos[2 * i] = x[i] / L - Math.floor(x[i] / L); pos[2 * i + 1] = y[i] / L - Math.floor(y[i] / L); col[4 * i] = nbr[i]; col[4 * i + 1] = th[i]; col[4 * i + 2] = Math.hypot(hr[i], hi[i]); col[4 * i + 3] = Math.atan2(hi[i], hr[i]); }
     return { kind: 'particles', N, L, pos, col };
   }
 }
