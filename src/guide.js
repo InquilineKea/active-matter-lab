@@ -23,7 +23,7 @@ export const GUIDE = {
       { label: 'Too few swimmers', preset: 'Dilute, high Pe (below binodal)', watch: 'They swim just as fast, but there are too few to trap each other. It stays a gas.' },
       { label: 'Clusters are crystals', preset: 'Phase separation (Pe 100, φ 0.55)', view: 'psi6', watch: 'Colour now shows lattice direction. Each cluster is a patchwork of crystal grains, like a metal.' },
     ],
-    verdict: (s, t) => (t < 3 ? 'Just started…' : `${pct(s.dense)} of the discs are in crowded regions. ` + (s.dense > 0.35 ? '<b>Clumped</b> into dense clusters and a gas.' : s.dense < 0.15 ? '<b>No clumping</b>: an even gas.' : 'Partly clustered.')),
+    verdict: (s, t) => (t < 3 ? 'Just started…' : `${pct(s.dense)} of the discs are in crowded regions. ` + (s.dense > 0.85 ? '<b>Packed throughout</b>: crowded everywhere, with no gas left.' : s.dense > 0.35 ? '<b>Clumped</b> into dense clusters and a gas.' : s.dense < 0.15 ? '<b>No clumping</b>: an even gas.' : 'Partly clustered.')),
     charts: ['Share of discs in crowded regions, and in the single biggest cluster. Rising = clumping.', 'How fast discs actually move compared with their swimming speed. Drops when they are jammed in a cluster.', 'How crystal-like the packing is (1 = perfect triangular lattice).'],
   },
   nrch: {
