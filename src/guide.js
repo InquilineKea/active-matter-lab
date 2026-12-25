@@ -37,7 +37,7 @@ export const GUIDE = {
       { label: 'Add the chase: waves', preset: 'Travelling waves (α > χ)', watch: 'Stripes form and then keep moving. Nothing pushes them; the chase alone drives the motion.' },
       { label: 'Right at the threshold', preset: 'Near exceptional point', watch: 'Chase and attraction almost balance. Watch whether the pattern travels or freezes.' },
     ],
-    verdict: (s) => (s.var1 < 0.01 && s.var2 < 0.01 ? 'Still almost evenly mixed; the pattern is growing.' : (Math.abs(s.omega) > 0.05 ? '<b>Un-mixed and travelling.</b> The pattern keeps moving.' : '<b>Un-mixed and static.</b> Domains only grow.') + ` Typical domain size ${s.len ? s.len.toFixed(1) : '–'}.`),
+    verdict: (s) => (s.var1 < 0.01 && s.var2 < 0.01 ? 'Almost evenly mixed so far: no pattern (yet).' : (Math.abs(s.omega) > 0.05 ? '<b>Un-mixed and travelling.</b> The pattern keeps moving.' : '<b>Un-mixed and static.</b> Domains only grow.') + ` Typical domain size ${s.len ? s.len.toFixed(1) : '–'}.`),
     charts: ['How strongly each ingredient has separated (0 = evenly mixed).', 'How fast the pattern is moving. Zero for an ordinary mixture; non-zero only with the chase.', 'Energy stored in the mixture. An ordinary mixture can only lower it; a chasing one need not.'],
   },
   nematic: {
