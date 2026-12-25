@@ -73,14 +73,17 @@ export class Renderer {
     }
   }
   field2d(frame, view) {
-    const n = frame.n, d = frame.fields[view], [lo, hi] = frame.range[view], img = new ImageData(n, n), o = img.data;
+    const n = frame.n, d = frame.fields[view], [lo, hi] = frame.range[view], img = new ImageData(n, n), o = img.data, map = frame.maps[view];
+    if (map !== 'diverging') { // grey ramp for intensities; hue for the director angle
+      for (let q = 0; q < n * n; q++) { const t = Math.max(0, Math.min(1, (d[q] - lo) / (hi - lo))), k = 4 * ((n - 1 - ((q / n) | 0)) * n + (q % n)); for (let ch = 0; ch < 3; ch++) o[k + ch] = map === 'director' ? 255 * Math.min(1, Math.max(0, Math.abs(((t * 6 + [0, 4, 2][ch]) % 6) - 3) - 1)) : 255 * t; o[k + 3] = 255; }
+    } else
     for (let q = 0; q < n * n; q++) { const s = Math.max(-1, Math.min(1, (2 * (d[q] - lo)) / (hi - lo) - 1)), j = n - 1 - ((q / n) | 0), k = 4 * (j * n + (q % n)); o[k] = s > 0 ? 18 + 237 * s : 18 + 46 * -s; o[k + 1] = s > 0 ? 20 + 138 * s : 20 + 133 * -s; o[k + 2] = s > 0 ? 26 + 12 * s : 26 + 229 * -s; o[k + 3] = 255; }
     const t = (this.tmp ||= document.createElement('canvas')); t.width = t.height = n; t.getContext('2d').putImageData(img, 0, 0);
     this.ctx.imageSmoothingEnabled = false; this.ctx.drawImage(t, 0, 0, this.px, this.px);
   }
-  pts2d(frame) {
+  pts2d(frame, view) {
     const c = this.ctx, s = this.px, r = Math.max(1, s / frame.L / 2); c.fillStyle = '#0e1116'; c.fillRect(0, 0, s, s);
-    for (let i = 0; i < frame.N; i++) { c.fillStyle = frame.col[4 * i] >= 4 ? '#ffcc33' : '#3a6fd8'; c.fillRect(frame.pos[2 * i] * s - r, (1 - frame.pos[2 * i + 1]) * s - r, 2 * r, 2 * r); }
+    for (let i = 0; i < frame.N; i++) { c.fillStyle = view === 'theta' ? `hsl(${(frame.col[4 * i + 1] * 57.29578) % 360},90%,55%)` : view === 'psi6' ? (frame.col[4 * i + 2] > 0.55 ? `hsl(${((frame.col[4 * i + 3] * 57.29578) + 360) % 360},90%,55%)` : '#3a424e') : frame.col[4 * i] >= 4 ? '#ffcc33' : '#3a6fd8'; c.fillRect(frame.pos[2 * i] * s - r, (1 - frame.pos[2 * i + 1]) * s - r, 2 * r, 2 * r); }
   }
   // top: phase against position; bottom: space-time raster, newest row at the bottom
   ring(frame) {

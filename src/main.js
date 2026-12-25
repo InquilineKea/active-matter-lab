@@ -19,15 +19,15 @@ function init() {
   renderer.clearHistory();
   worker.postMessage({ type: 'init', gen: S.gen, mode: S.mode, params: S.p, seed: S.seed, lyap: S.lyap, cap: S.cap });
   worker.postMessage({ type: 'run', on: S.running });
-  linearPanels();
+  linearPanels(); if (S.matRefresh) S.matRefresh();
 }
 function setParam(k, v) {
   S.p[k] = v;
-  if (S.M.params[k].reinit) init(); else { worker.postMessage({ type: 'set', params: { [k]: v } }); S.prevSpec = null; linearPanels(); }
+  if (S.M.params[k].reinit) init(); else { worker.postMessage({ type: 'set', params: { [k]: v } }); S.prevSpec = null; linearPanels(); if (S.matRefresh) S.matRefresh(); }
 }
 
 function build(mode) {
-  S.mode = mode; S.M = MODELS[mode]; S.p = defaults(S.M); S.view = Object.keys(S.M.views)[0]; S.cap = CAP[mode]; S.seed = SEED[mode];
+  S.matRefresh = null; S.mode = mode; S.M = MODELS[mode]; S.p = defaults(S.M); S.view = Object.keys(S.M.views)[0]; S.cap = CAP[mode]; S.seed = SEED[mode];
   const c = $('controls'); c.innerHTML = '';
   c.append(el('h3', {}, 'Scenario'));
   const names = Object.keys(S.M.presets);
@@ -39,8 +39,8 @@ function build(mode) {
   S.running = true;
   c.append(el('div', { class: 'btns' }, run, el('button', { onclick: () => worker.postMessage({ type: 'step', n: mode === 'kuramoto' ? 4 : 1 }) }, 'Step'), el('button', { onclick: init }, 'Reset'), el('button', { onclick: () => { S.seed++; init(); } }, 'New seed')));
   slider(c, 'Steps per frame (0 = as fast as possible)', { min: 0, max: 64, step: 1, value: S.cap }, (v) => { S.cap = v; worker.postMessage({ type: 'cap', cap: v }); });
-  if (Object.keys(S.M.views).length > 1) select(c, 'Colour by', S.M.views, S.view, (v) => { S.view = v; if (VIEWNOTE[v]) $('legend').innerHTML = VIEWNOTE[v]; if (renderer.last) renderer.draw(renderer.last[0], v); });
-  check(c, 'Track largest Lyapunov exponent (doubles the cost)', S.lyap, (v) => { S.lyap = v; S.hist.lyap = []; S.hist.lyapLast = []; worker.postMessage({ type: 'lyap', on: v }); });
+  if (Object.keys(S.M.views).length > 1) select(c, 'Colour by', S.M.views, S.view, (v) => { S.view = v; $('legend').innerHTML = VIEWNOTE[v]; if (renderer.last) renderer.draw(renderer.last[0], v); });
+  check(c, 'Track largest Lyapunov exponent (doubles the cost)', S.lyap, (v) => { S.lyap = v; S.hist.lyap.fill(NaN); S.hist.lyapLast.fill(NaN); worker.postMessage({ type: 'lyap', on: v }); });
   c.append(el('div', { class: 'err', id: 'err' }), el('h3', {}, 'Laboratory systems'), el('div', { class: 'note', id: 'note' }));
   $('note').innerHTML = SYSTEMS[mode];
   controls();
@@ -54,7 +54,7 @@ function build(mode) {
     S.psBox = chartBox(r, 'Pseudospectrum of the linear operator'); S.psBox.cv.classList.add('tall');
   }
   if (mode === 'kuramoto') S.dispBox = chartBox(r, 'Decay rates about synchrony, λₘ');
-  $('legend').innerHTML = { mips: '<b>Each disc is a self-propelled particle.</b> Yellow: six neighbours (dense phase); blue: none (gas).', nrch: '<b>Field φ₁ or φ₂.</b> Orange positive, blue negative. With α above the exceptional point the pattern travels.', nematic: '<b>Hue is the director angle,</b> brightness the order S. Dark points are ±½ defects.', kuramoto: '<b>Chimera:</b> identical oscillators split into a phase-locked group and a drifting group.' }[mode];
+  $('legend').innerHTML = VIEWNOTE[S.view] || { mips: '<b>Each disc is a self-propelled particle.</b> Yellow: six neighbours (dense phase); blue: none (gas).', nrch: '<b>Field φ₁ or φ₂.</b> Orange positive, blue negative. With α above the exceptional point the pattern travels.', nematic: '<b>Hue is the director angle,</b> brightness the order S. Dark points are ±½ defects.', kuramoto: '<b>Chimera:</b> identical oscillators split into a phase-locked group and a drifting group.' }[mode];
   init();
 }
 function controls() {
@@ -122,16 +122,16 @@ function onStats(d) {
   S.lyapBox.setNote(d.lyap ? `running mean <b>${fmt(d.lyap.value, 3)}</b> per unit time (grey: instantaneous)` : 'off');
   if (S.histBox && d.stats.hist) drawChart(S.histBox.cv, { series: [{ x: Array.from(d.stats.hist, (_, i) => 0.05 * (i + 0.5)), y: Array.from(d.stats.hist), color: '#58a6ff' }, { x: [S.p.phi, S.p.phi], y: [0, Math.max(...d.stats.hist)], color: '#8b96a5', dash: [3, 3] }], xlabel: 'local packing fraction (dashed: mean)' });
   if (S.grBox && d.stats.gr) drawChart(S.grBox.cv, { series: [{ x: d.stats.gr.r, y: d.stats.gr.g, color: '#58a6ff' }, { x: [0, 4], y: [1, 1], color: '#8b96a5', dash: [3, 3], width: 1 }], xr: [0, d.stats.gr.r[79] + 0.025], xlabel: 'r / particle diameter' });
-  if (S.skBox && d.spectrum && S.lin) drawChart(S.skBox.cv, { series: [{ x: S.lin.ks, y: d.spectrum.slice(1, S.lin.ks.length + 1).map((v) => v * S.p.n * S.p.n), color: '#58a6ff' }], vlines: [{ x: 1 / Math.sqrt(2 * S.p.kappa), color: '#8b96a5', label: 'Cahn fastest mode' }], xr: [0, 1.6], xlabel: 'wavenumber k' });
+  if (S.skBox && d.spectrum && S.lin) drawChart(S.skBox.cv, { series: [{ x: S.lin.ks, y: d.spectrum.slice(1, S.lin.ks.length + 1).map((v) => v * S.p.n * S.p.n), color: '#58a6ff' }], vlines: 3 * S.p.m1 * S.p.m1 < 1 ? [{ x: Math.sqrt((1 - 3 * S.p.m1 * S.p.m1) / (2 * S.p.kappa)), color: '#8b96a5', label: S.p.chi || S.p.alpha ? 'fastest mode of φ₁ if uncoupled' : 'Cahn fastest mode' }] : [], xr: [0, 1.6], xlabel: 'wavenumber k' });
   if (S.coBox && h.len) {
     const lt = [], ll = []; for (let i = 0; i < h.t.length; i++) if (h.t[i] > 1 && h.len[i] > 0) { lt.push(Math.log10(h.t[i])); ll.push(Math.log10(h.len[i])); }
-    const series = [{ x: lt, y: ll, color: '#d2a8ff' }]; let note = 'exponent appears once t > 60';
+    const series = [{ x: lt, y: ll, color: '#d2a8ff' }]; let note = 'exponent estimate appears once t > 60';
     if (d.t > 60) { // least-squares slope over the last factor of 3 in time
       const lo = Math.log10(d.t / 3); let n = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
       for (let i = 0; i < lt.length; i++) if (lt[i] >= lo) { n++; sx += lt[i]; sy += ll[i]; sxx += lt[i] * lt[i]; sxy += lt[i] * ll[i]; }
       const b = (n * sxy - sx * sy) / (n * sxx - sx * sx), xe = lt[lt.length - 1], ye = ll[ll.length - 1];
       series.push({ x: [lo, xe], y: [ye - (xe - lo) / 3, ye], color: '#8b96a5', dash: [4, 3], width: 1 });
-      note = `growth exponent over the last factor of 3 in time: <b>${fmt(b, 2)}</b> (dashed: t^⅓, Lifshitz–Slyozov, expected only for α = 0)`;
+      note = `running estimate of the growth exponent over the last factor of 3 in time: <b>${fmt(b, 2)}</b>. Dashed: t^⅓ (Lifshitz–Slyozov), approached only late (t ≳ 1000) and only for α = 0`;
     }
     S.coBox.setNote(note); drawChart(S.coBox.cv, { series, xlabel: 'log₁₀ time' });
   }
@@ -148,6 +148,7 @@ function onStats(d) {
 function hud(rate) {
   const d = S.last; if (!d) return;
   if (rate !== undefined) S.rate = rate;
+  if (!S.running) S.rate = 0;
   const lines = [`<b>${S.M.title}</b>`, `t ${d.t.toFixed(2)}   step ${d.steps}   ${Math.round(S.rate || 0)} steps/s`];
   const labels = Object.assign({}, ...S.M.charts.map((c) => c.keys));
   const items = Object.entries(d.stats).filter(([k, v]) => typeof v === 'number' && labels[k]).map(([k, v]) => `${labels[k][0]} ${fmt(v, 3)}`);
@@ -173,12 +174,12 @@ function material(c) {
   const out = el('div', { class: 'note' });
   const apply = (push) => {
     const d = m.d * 1e-6, v = m.v * 1e-6, Dr = kT / (Math.PI * eta * d ** 3), Dt = kT / (3 * Math.PI * eta * d);
-    const Pe = v / (d * Dr), DtM = Dt / (d * v);
-    out.innerHTML = `Stokes–Einstein: D<sub>r</sub> = ${fmt(Dr, 3)} s⁻¹, D<sub>t</sub> = ${fmt(Dt * 1e12, 3)} µm²/s → Pe = <b>${fmt(Pe, 3)}</b>, D<sub>t</sub> = ${fmt(DtM, 2)} in model units. One model time unit = ${fmt(m.d / m.v, 2)} s; box side = ${fmt(Math.sqrt((S.p.N * Math.PI) / (4 * S.p.phi)) * m.d, 3)} µm.` + (Pe > 200 || Pe < 1 || DtM > 0.2 ? ' <b>Outside the slider range; clamped.</b>' : '');
-    if (!push) return;
-    Object.assign(S.p, { v0: 1, Pe: Math.round(Math.min(200, Math.max(1, Pe))), Dt: Math.round(Math.min(0.2, DtM) / 0.005) * 0.005 });
-    worker.postMessage({ type: 'set', params: { v0: S.p.v0, Pe: S.p.Pe, Dt: S.p.Dt } }); controls();
+    const Pe = v / (d * Dr), DtM = Dt / (d * v), PeS = Math.round(Math.min(200, Math.max(1, Pe))), DtS = Math.round(Math.min(0.2, DtM) / 0.005) * 0.005;
+    if (push) { Object.assign(S.p, { v0: 1, Pe: PeS, Dt: DtS }); worker.postMessage({ type: 'set', params: { v0: 1, Pe: PeS, Dt: DtS } }); controls(); }
+    const on = S.p.v0 === 1 && S.p.Pe === PeS && Math.abs(S.p.Dt - DtS) < 1e-9;
+    out.innerHTML = `Stokes–Einstein: D<sub>r</sub> = ${fmt(Dr, 3)} s⁻¹, D<sub>t</sub> = ${fmt(Dt * 1e12, 3)} µm²/s → Pe = <b>${fmt(Pe, 3)}</b>, D<sub>t</sub> = ${fmt(DtM, 2)} in model units. One model time unit = ${fmt(m.d / m.v, 2)} s; box side = ${fmt(Math.sqrt((S.p.N * Math.PI) / (4 * S.p.phi)) * m.d, 3)} µm.` + (Pe > 200 || Pe < 1 || DtM > 0.2 ? ' <b>Outside the slider range; clamped.</b>' : '') + (on ? ' <b>Applied to the simulation.</b>' : ` <b>Not applied:</b> the simulation is running with v₀ = ${S.p.v0}, Pe = ${S.p.Pe}, D<sub>t</sub> = ${S.p.Dt}. Move a slider here to apply this colloid.`);
   };
+  S.matRefresh = () => apply(false);
   slider(c, 'particle diameter (µm)', { min: 0.5, max: 5, step: 0.1, value: m.d, fmt: (v) => ' ' + v }, (v) => { m.d = v; apply(true); });
   slider(c, 'swim speed (µm/s)', { min: 1, max: 50, step: 1, value: m.v, fmt: (v) => ' ' + v }, (v) => { m.v = v; apply(true); });
   c.append(out); apply(false);
@@ -193,6 +194,10 @@ const VIEWNOTE = {
   psi6: '<b>Crystal grains.</b> Hue is the local lattice orientation (argument of ψ₆); grey particles are disordered (gas or grain boundary).',
   nb: '<b>Each disc is a self-propelled particle.</b> Yellow: six neighbours (dense phase); blue: none (gas).',
   theta: '<b>Hue is the swimming direction.</b> Particles at a cluster surface point inward.',
+  S: '<b>Scalar order S.</b> Bright: ordered (S ≈ 1); dark spots are defect cores.',
+  vort: '<b>Flow vorticity.</b> Orange anticlockwise, blue clockwise.',
+  phi1: '<b>Field φ₁.</b> Orange positive, blue negative. With α above the exceptional point the pattern travels.',
+  phi2: '<b>Field φ₂.</b> Orange positive, blue negative. With α above the exceptional point the pattern travels.',
   pol: '<b>Crossed polarisers.</b> Bright where the director is at 45° to the polarisers; two dark brushes meet at each ±½ defect.',
   angle: '<b>Hue is the director angle,</b> brightness the order S. Dark points are ±½ defects.',
 };
