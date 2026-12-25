@@ -12,8 +12,6 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,16 +21,21 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - name: Publish dist to the gh-pages branch
+      - uses: actions/upload-pages-artifact@v3
         if: github.event_name == 'push'
-        run: |
-          git fetch origin gh-pages
-          git worktree add ../site origin/gh-pages
-          cd ../site
-          git rm -rq .
-          cp -r "$GITHUB_WORKSPACE/dist/." .
-          touch .nojekyll
-          git add -A
-          if git diff --cached --quiet; then echo "Site unchanged"; exit 0; fi
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Deploy ${GITHUB_SHA::7}"
-          git push origin HEAD:gh-pages
+        with:
+          path: dist
+
+  deploy:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
