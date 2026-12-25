@@ -17,6 +17,8 @@ Layout and worker protocol follow the earlier "Aging regimes lab".
 
 Field models use integrating-factor Heun steps with 2/3 dealiasing. Equations are at the top of each file in `src/models/`.
 
+Live at https://inquilinekea.github.io/active-matter-lab/ (rebuilt from `main` by `.github/workflows/pages.yml`, which publishes `dist/` to the `gh-pages` branch).
+
 ## Materials-science content
 
 - **Binary alloy (Cahn–Hilliard) presets** in the NRCH mode (alpha = 0): spinodal decomposition and off-critical precipitates,
