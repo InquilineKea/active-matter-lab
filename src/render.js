@@ -75,7 +75,8 @@ export class Renderer {
   field2d(frame, view) {
     const n = frame.n, d = frame.fields[view], [lo, hi] = frame.range[view], img = new ImageData(n, n), o = img.data, map = frame.maps[view];
     if (map !== 'diverging') { // grey ramp for intensities; hue for the director angle
-      for (let q = 0; q < n * n; q++) { const t = Math.max(0, Math.min(1, (d[q] - lo) / (hi - lo))), k = 4 * ((n - 1 - ((q / n) | 0)) * n + (q % n)); for (let ch = 0; ch < 3; ch++) o[k + ch] = map === 'director' ? 255 * Math.min(1, Math.max(0, Math.abs(((t * 6 + [0, 4, 2][ch]) % 6) - 3) - 1)) : 255 * t; o[k + 3] = 255; }
+      const aux = map === 'director' && frame.aux && frame.fields[frame.aux[view]];
+      for (let q = 0; q < n * n; q++) { const t = Math.max(0, Math.min(1, (d[q] - lo) / (hi - lo))), k = 4 * ((n - 1 - ((q / n) | 0)) * n + (q % n)), br = aux ? Math.max(0, Math.min(1, aux[q])) : 1; for (let ch = 0; ch < 3; ch++) o[k + ch] = map === 'director' ? 255 * br * Math.min(1, Math.max(0, Math.abs(((t * 6 + [0, 4, 2][ch]) % 6) - 3) - 1)) : 255 * t; o[k + 3] = 255; }
     } else
     for (let q = 0; q < n * n; q++) { const s = Math.max(-1, Math.min(1, (2 * (d[q] - lo)) / (hi - lo) - 1)), j = n - 1 - ((q / n) | 0), k = 4 * (j * n + (q % n)); o[k] = s > 0 ? 18 + 237 * s : 18 + 46 * -s; o[k + 1] = s > 0 ? 20 + 138 * s : 20 + 133 * -s; o[k + 2] = s > 0 ? 26 + 12 * s : 26 + 229 * -s; o[k + 3] = 255; }
     const t = (this.tmp ||= document.createElement('canvas')); t.width = t.height = n; t.getContext('2d').putImageData(img, 0, 0);
