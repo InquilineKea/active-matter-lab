@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Active matter and non-equilibrium phase transition lab</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+<header>
+  <div class="title">Active matter lab <span>non-equilibrium phase transitions</span></div>
+  <nav id="nav"></nav>
+</header>
+<main>
+  <section id="tab-sim" class="tab on">
+    <aside class="left" id="controls"></aside>
+    <div class="view" id="view"><canvas id="gl"></canvas><canvas id="c2d"></canvas><div class="hud" id="hud"></div><div class="legend" id="legend"></div></div>
+    <aside class="right"><div class="charts" id="charts"></div></aside>
+  </section>
+  <section id="tab-verify" class="tab"><div id="verify"></div></section>
+</main>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
