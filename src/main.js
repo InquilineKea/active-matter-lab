@@ -2,6 +2,7 @@ import { MODELS, defaults } from './models/index.js';
 import { Renderer } from './render.js';
 import { el, select, slider, check, chartBox, drawChart } from './ui.js';
 import { colloid, alloy, nematicUnits, oscillator, fmtLength, fmtTime } from './units.js';
+import { GUIDE, INTRO, CHARTHELP } from './guide.js';
 import { family, summary, pseudospectrum, eig2, nrchJ, nematicJ, kuramotoRates } from './linear.js';
 
 const $ = (id) => document.getElementById(id);
@@ -30,9 +31,18 @@ function setParam(k, v) {
 function build(mode) {
   S.matRefresh = null; S.mode = mode; S.M = MODELS[mode]; S.p = defaults(S.M); S.view = Object.keys(S.M.views)[0]; S.cap = CAP[mode]; S.seed = SEED[mode];
   const c = $('controls'); c.innerHTML = '';
-  c.append(el('h3', {}, 'Scenario'));
-  const names = Object.keys(S.M.presets);
-  select(c, 'Preset', Object.fromEntries(names.map((n) => [n, n])), names[0], (n) => { S.p = { ...defaults(S.M), ...S.M.presets[n] }; controls(); init(); });
+  const G = GUIDE[mode], names = Object.keys(S.M.presets), watch = el('div', { class: 'watch' }), exps = el('div', { class: 'exps' });
+  const guide = el('div', { class: 'guide' }, el('div', { class: 'q' }, G.question), el('p', {}, G.what), el('p', {}, el('b', {}, 'Why it matters. '), G.why));
+  c.append(guide, el('h3', {}, 'Experiments'), exps, watch, el('div', { class: 'verdict', id: 'verdict' }), el('h3', {}, 'Scenario'));
+  const applyView = (v) => { S.view = v; if (viewSel) viewSel.value = v; $('legend').innerHTML = VIEWNOTE[v] || $('legend').innerHTML; };
+  const runExp = (e, b) => {
+    exps.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); watch.innerHTML = e ? `<b>Watch for:</b> ${e.watch}` : ''; $('verdict').textContent = '';
+    if (!e) return;
+    preset.value = e.preset; S.p = { ...defaults(S.M), ...S.M.presets[e.preset] }; applyView(e.view || Object.keys(S.M.views)[0]); controls(); init();
+  };
+  let viewSel = null;
+  G.experiments.forEach((e, i) => { const b = el('button', { onclick: () => runExp(e, b) }, `${i + 1}. ${e.label}`); exps.append(b); });
+  const preset = select(c, 'Preset', Object.fromEntries(names.map((n) => [n, n])), names[0], (n) => { runExp(null); S.p = { ...defaults(S.M), ...S.M.presets[n] }; controls(); init(); });
   c.append(el('div', { id: 'params' }));
   S.units = null; ({ mips: material, nrch: alloyPanel, nematic: nematicPanel, kuramoto: oscPanel })[mode](c);
   c.append(el('h3', {}, 'Run'));
@@ -40,23 +50,23 @@ function build(mode) {
   S.running = true;
   c.append(el('div', { class: 'btns' }, run, el('button', { onclick: () => worker.postMessage({ type: 'step', n: mode === 'kuramoto' ? 4 : 1 }) }, 'Step'), el('button', { onclick: init }, 'Reset'), el('button', { onclick: () => { S.seed++; init(); } }, 'New seed')));
   slider(c, 'Steps per frame (0 = as fast as possible)', { min: 0, max: 64, step: 1, value: S.cap }, (v) => { S.cap = v; worker.postMessage({ type: 'cap', cap: v }); });
-  if (Object.keys(S.M.views).length > 1) select(c, 'Colour by', S.M.views, S.view, (v) => { S.view = v; $('legend').innerHTML = VIEWNOTE[v]; if (renderer.last) renderer.draw(renderer.last[0], v); });
+  if (Object.keys(S.M.views).length > 1) viewSel = select(c, 'Colour by', S.M.views, S.view, (v) => { S.view = v; $('legend').innerHTML = VIEWNOTE[v]; if (renderer.last) renderer.draw(renderer.last[0], v); });
   check(c, 'Track largest Lyapunov exponent (doubles the cost)', S.lyap, (v) => { S.lyap = v; S.hist.lyap.fill(NaN); S.hist.lyapLast.fill(NaN); worker.postMessage({ type: 'lyap', on: v }); });
   c.append(el('div', { class: 'err', id: 'err' }), el('h3', {}, 'Laboratory systems'), el('div', { class: 'note', id: 'note' }));
   $('note').innerHTML = SYSTEMS[mode];
   controls();
   const r = $('charts'); r.innerHTML = ''; S.charts = [];
-  for (const ch of S.M.charts) { const b = chartBox(r, ch.title); b.setNote(legend(ch.keys)); S.charts.push({ ...ch, cv: b.cv }); }
-  S.lyapBox = chartBox(r, 'Largest Lyapunov exponent');
-  if (mode === 'mips') { S.histBox = chartBox(r, 'Local packing-fraction distribution'); S.grBox = chartBox(r, 'Radial distribution function g(r)'); S.grBox.setNote('peaks at 1, √3, 2 diameters mark triangular packing'); }
-  if (mode === 'nrch') { S.skBox = chartBox(r, 'Structure factor S(k) of φ₁ (what small-angle scattering measures)'); S.coBox = chartBox(r, 'Coarsening: domain size 2π/⟨k⟩ against time (log–log)'); }
+  S.M.charts.forEach((ch, i) => { const b = chartBox(r, ch.title, G.charts[i]); b.setNote(legend(ch.keys)); S.charts.push({ ...ch, cv: b.cv }); });
+  S.lyapBox = chartBox(r, 'Largest Lyapunov exponent', CHARTHELP.lyap);
+  if (mode === 'mips') { S.histBox = chartBox(r, 'Local packing-fraction distribution', CHARTHELP.hist); S.grBox = chartBox(r, 'Radial distribution function g(r)', CHARTHELP.gr); S.grBox.setNote('peaks at 1, √3, 2 diameters mark triangular packing'); }
+  if (mode === 'nrch') { S.skBox = chartBox(r, 'Structure factor S(k) of φ₁ (what small-angle scattering measures)', CHARTHELP.sk); S.coBox = chartBox(r, 'Coarsening: domain size 2π/⟨k⟩ against time (log–log)', CHARTHELP.co); }
   if (mode === 'nrch' || mode === 'nematic') {
-    S.dispBox = chartBox(r, 'Dispersion relation about the uniform state');
-    S.psBox = chartBox(r, 'Pseudospectrum of the linear operator'); S.psBox.cv.classList.add('tall');
+    S.dispBox = chartBox(r, 'Dispersion relation about the uniform state', CHARTHELP.disp);
+    S.psBox = chartBox(r, 'Pseudospectrum of the linear operator', CHARTHELP.ps); S.psBox.cv.classList.add('tall');
   }
-  if (mode === 'kuramoto') S.dispBox = chartBox(r, 'Decay rates about synchrony, λₘ');
+  if (mode === 'kuramoto') S.dispBox = chartBox(r, 'Decay rates about synchrony, λₘ', CHARTHELP.kdisp);
   $('legend').innerHTML = VIEWNOTE[S.view] || { mips: '<b>Each disc is a self-propelled particle.</b> Yellow: six neighbours (dense phase); blue: none (gas).', nrch: '<b>Field φ₁ or φ₂.</b> Orange positive, blue negative. With α above the exceptional point the pattern travels.', nematic: '<b>Hue is the director angle,</b> brightness the order S. Dark points are ±½ defects.', kuramoto: '<b>Chimera:</b> identical oscillators split into a phase-locked group and a drifting group.' }[mode];
-  init();
+  runExp(G.experiments[0], exps.querySelector('button'));
 }
 function controls() {
   const box = $('params'); box.innerHTML = ''; box.append(el('h3', {}, 'Parameters'));
@@ -146,6 +156,7 @@ function onStats(d) {
     if (!S.prevSpec || d.t - S.prevSpec.t > 0.5 || d.t < S.prevSpec.t) S.prevSpec = { t: d.t, s: d.spectrum };
   }
   S.last = d; hud();
+  if ($('verdict') && document.querySelector('.exps .on')) $('verdict').innerHTML = `<b>Right now:</b> ${GUIDE[S.mode].verdict(d.stats, d.t)}`;
 }
 function hud(rate) {
   const d = S.last; if (!d) return;
@@ -267,15 +278,24 @@ function onVerify(d) {
   for (const c of d.results) vbody.append(el('tr', {}, el('td', {}, c.group), el('td', {}, c.name), el('td', { class: 'num' }, fmt(c.got, 6)), el('td', { class: 'num' }, fmt(c.want, 6)), el('td', { class: 'num' }, c.err.toExponential(1) + (c.kind === 'rel' ? ' rel' : ' abs')), el('td', { class: 'num' }, String(c.tol)), el('td', { class: c.pass ? 'ok' : 'no' }, c.pass ? 'pass' : 'FAIL')));
 }
 
+function buildIntro() {
+  const cards = el('div', { class: 'cards' }, ...Object.entries(GUIDE).map(([id, G]) => el('div', { class: 'card', onclick: () => show(id) }, el('h3', {}, G.name), el('div', { class: 'tech' }, MODELS[id].title), el('div', { class: 'q' }, G.question), el('p', {}, G.what), el('button', { class: 'on' }, 'Open this experiment →'))));
+  $('intro').append(el('h1', {}, 'Order without a leader'), el('p', { class: 'lead' }, INTRO.lead), el('p', {}, INTRO.why), el('h2', {}, 'Four experiments'), cards,
+    el('h2', {}, 'How to read the screen'), el('ul', {}, ...INTRO.how.map(([a, b]) => el('li', {}, el('b', {}, a + '. '), b))),
+    el('p', { class: 'note' }, 'The Verification tab checks the simulations against exact results (conservation laws and growth rates from theory), so what you see is the physics and not a numerical artefact.'));
+}
 function show(tab) {
+  if (tab !== 'intro' && tab !== 'verify' && !MODELS[tab]) tab = 'intro';
   document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
-  $('tab-sim').classList.toggle('on', tab !== 'verify'); $('tab-verify').classList.toggle('on', tab === 'verify');
-  if (tab === 'verify') { if (S.running) worker.postMessage({ type: 'run', on: false }); return; }
+  const sim = tab !== 'verify' && tab !== 'intro';
+  $('tab-sim').classList.toggle('on', sim); $('tab-verify').classList.toggle('on', tab === 'verify'); $('tab-intro').classList.toggle('on', tab === 'intro');
+  if (!sim) { if (S.running) worker.postMessage({ type: 'run', on: false }); return; }
   build(tab); layout();
 }
 function layout() { const v = $('view'); renderer.resize(v.clientWidth, v.clientHeight); if (renderer.last) renderer.draw(...renderer.last); }
-for (const [id, M] of Object.entries(MODELS)) $('nav').append(el('button', { 'data-tab': id, onclick: () => show(id) }, M.title));
+$('nav').append(el('button', { 'data-tab': 'intro', onclick: () => show('intro') }, 'Start here'));
+for (const [id, M] of Object.entries(MODELS)) $('nav').append(el('button', { 'data-tab': id, title: M.title, onclick: () => show(id) }, GUIDE[id].name));
 $('nav').append(el('button', { 'data-tab': 'verify', onclick: () => show('verify') }, 'Verification'));
-buildVerify();
+buildIntro(); buildVerify();
 window.addEventListener('resize', layout);
-show(new URLSearchParams(location.search).get('tab') || 'mips');
+show(new URLSearchParams(location.search).get('tab') || 'intro');

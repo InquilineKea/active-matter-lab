@@ -19,6 +19,9 @@ Field models use integrating-factor Heun steps with 2/3 dealiasing. Equations ar
 
 Live at https://inquilinekea.github.io/active-matter-lab/ (rebuilt and deployed from `main` by `.github/workflows/pages.yml`; Pages source must be set to "GitHub Actions").
 
+
+The app opens on a plain-language "Start here" page. Each mode then has numbered experiments that say what to watch for and report live whether it has happened; the wording lives in `src/guide.js`.
+
 ## Materials-science content
 
 - **Binary alloy (Cahn–Hilliard) presets** in the NRCH mode (alpha = 0): spinodal decomposition and off-critical precipitates,
