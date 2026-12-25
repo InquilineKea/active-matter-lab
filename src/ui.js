@@ -31,10 +31,10 @@ export function check(parent, label, value, onChange) {
   return c;
 }
 
-export function chartBox(parent, title) {
+export function chartBox(parent, title, help) {
   const cap = el('div', { class: 'cap' }), cv = el('canvas');
   cap.innerHTML = `<b>${title}</b>`;
-  parent.append(el('div', { class: 'chart' }, cap, cv));
+  parent.append(el('div', { class: 'chart' }, cap, help ? el('div', { class: 'help' }, help) : '', cv));
   return { cv, setNote: (t) => { cap.innerHTML = `<b>${title}</b> ${t || ''}`; } };
 }
 
