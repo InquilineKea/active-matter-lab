@@ -21,12 +21,14 @@ export class NRCH extends FieldModel {
     'Static demixing (α = 0)': { chi: 0.3, alpha: 0, m1: 0, m2: 0 },
     'Near exceptional point': { chi: 0.4, alpha: 0.42, m1: 0, m2: 0 },
     'Off-critical droplets chasing': { chi: 0, alpha: 0.4, m1: -0.35, m2: 0.2 },
+    'Binary alloy: spinodal decomposition (50:50)': { chi: 0, alpha: 0, m1: 0, m2: 0, dt: 0.05 },
+    'Binary alloy: precipitates (30:70, Ostwald ripening)': { chi: 0, alpha: 0, m1: -0.4, m2: 0, dt: 0.05 },
   };
   static views = { phi1: 'φ₁', phi2: 'φ₂' };
   static charts = [
     { title: 'Order parameters', keys: { var1: ['⟨δφ₁²⟩', '#58a6ff'], var2: ['⟨δφ₂²⟩', '#ffb000'] } },
     { title: 'Rotation rate in the (φ₁, φ₂) plane', keys: { omega: ['Ω', '#3ddc84'] } },
-    { title: 'Domain size 2π/⟨k⟩', keys: { len: ['ℓ', '#d2a8ff'] } },
+    { title: 'Free energy per site (must fall when α = 0)', keys: { F: ['F', '#d2a8ff'] } },
   ];
   constructor(p, seed = 1, empty = false) {
     super();
@@ -66,7 +68,12 @@ export class NRCH extends FieldModel {
       cur += u[0][q] * d2r + u[1][q] * d2i - u[2][q] * d1r - u[3][q] * d1i;
       ks += Math.sqrt(g.k2[q]) * p1; ps += p1;
     }
-    return { var1: v1 / nn, var2: v2 / nn, omega: v1 + v2 > 0 ? cur / (v1 + v2) : 0, len: ks > 0 ? (2 * Math.PI * ps) / ks : 0 };
+    // F = sum_i [-phi_i^2/2 + phi_i^4/4 + kappa |grad phi_i|^2 / 2] + chi phi_1 phi_2; a Lyapunov functional only for alpha = 0
+    const [a, b] = this.real, { chi, kappa } = this.p; let F = 0, gr = 0;
+    g.inv2(u[0], u[1], u[2], u[3], a, b);
+    for (let q = 0; q < m; q++) { const x = a[q] * a[q], y = b[q] * b[q]; F += -0.5 * (x + y) + 0.25 * (x * x + y * y) + chi * a[q] * b[q]; }
+    for (let q = 1; q < m; q++) gr += g.k2[q] * (u[0][q] * u[0][q] + u[1][q] * u[1][q] + u[2][q] * u[2][q] + u[3][q] * u[3][q]);
+    return { F: F / m + (0.5 * kappa * gr) / nn, var1: v1 / nn, var2: v2 / nn, omega: v1 + v2 > 0 ? cur / (v1 + v2) : 0, len: ks > 0 ? (2 * Math.PI * ps) / ks : 0 };
   }
   frame() { return { kind: 'field', n: this.grid.n, fields: { phi1: this.getReal(0), phi2: this.getReal(1) }, maps: { phi1: 'diverging', phi2: 'diverging' }, range: { phi1: [-1.1, 1.1], phi2: [-1.1, 1.1] } }; }
 }

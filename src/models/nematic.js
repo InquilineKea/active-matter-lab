@@ -26,10 +26,11 @@ export class Nematic extends FieldModel {
     'Passive coarsening (α = 0)': { alpha: 0, init: 'random' },
     'Friction-screened (stable below threshold)': { alpha: 0.5, mu: 1, init: 'aligned' },
   };
-  static views = { angle: 'director angle × order', S: 'order S', vort: 'vorticity' };
+  static views = { angle: 'director angle × order', pol: 'crossed polarisers (schlieren texture)', S: 'order S', vort: 'vorticity' };
   static charts = [
     { title: 'Mean order S and rms flow speed', keys: { S: ['⟨S⟩', '#58a6ff'], urms: ['u rms', '#ffb000'] } },
     { title: 'Defects (+½ and −½)', keys: { plus: ['+½', '#ff5c5c'], minus: ['−½', '#3ddc84'] } },
+    { title: 'Defect spacing in units of the active length √(K/|α|)', keys: { spacing: ['spacing / √(K/|α|)', '#ff5c5c'] } },
     { title: 'Free energy per site', keys: { F: ['F', '#d2a8ff'] } },
   ];
   static cc = 4; // quartic coefficient c = cc * r, so the ordered state has |q| = 1/2 (S = 1)
@@ -113,14 +114,14 @@ export class Nematic extends FieldModel {
       grad += g.k2[q] * (u[0][q] * u[0][q] + u[1][q] * u[1][q] + u[2][q] * u[2][q] + u[3][q] * u[3][q]);
       u2 += g.k2[q] * (pr[q] * pr[q] + pi[q] * pi[q]);
     }
-    return { S: S / m, F: (F + (K * grad) / m) / m, urms: Math.sqrt(u2) / m, ...this.defects(q1, q2) };
+    return { S: S / m, F: (F + (K * grad) / m) / m, urms: Math.sqrt(u2) / m, ...(() => { const d = this.defects(q1, q2), nd = d.plus + d.minus, a = Math.abs(this.p.alpha); return { ...d, spacing: nd && a > 0 ? g.n / Math.sqrt(nd) / Math.sqrt(K / a) : null }; })() };
   }
   frame() {
     const g = this.grid, m = g.size, [q1, q2] = this.realFields(), [pr, pi] = this.stream(this.u);
-    const angle = new Float32Array(m), S = new Float32Array(m), a = this.real[4], b = this.real[5], w = new Float64Array(m), z = new Float64Array(m);
-    for (let q = 0; q < m; q++) { angle[q] = 0.5 * Math.atan2(q2[q], q1[q]); S[q] = 2 * Math.hypot(q1[q], q2[q]); a[q] = g.k2[q] * pr[q]; b[q] = g.k2[q] * pi[q]; }
+    const angle = new Float32Array(m), S = new Float32Array(m), pol = new Float32Array(m), a = this.real[4], b = this.real[5], w = new Float64Array(m), z = new Float64Array(m);
+    for (let q = 0; q < m; q++) { angle[q] = 0.5 * Math.atan2(q2[q], q1[q]); S[q] = 2 * Math.hypot(q1[q], q2[q]); pol[q] = 4 * q2[q] * q2[q]; /* transmitted intensity sin^2(2 theta) S^2 between crossed polarisers along x and y */ a[q] = g.k2[q] * pr[q]; b[q] = g.k2[q] * pi[q]; }
     g.inv2(a, b, z, z.slice(), w, new Float64Array(m));
     let wm = 1e-9; for (let q = 0; q < m; q++) wm = Math.max(wm, Math.abs(w[q]));
-    return { kind: 'field', n: g.n, fields: { angle, S, vort: Float32Array.from(w) }, maps: { angle: 'director', S: 'sequential', vort: 'diverging' }, range: { angle: [-Math.PI / 2, Math.PI / 2], S: [0, 1.2], vort: [-wm, wm] }, aux: { angle: 'S' } };
+    return { kind: 'field', n: g.n, fields: { angle, S, pol, vort: Float32Array.from(w) }, maps: { angle: 'director', S: 'sequential', pol: 'grey', vort: 'diverging' }, range: { angle: [-Math.PI / 2, Math.PI / 2], S: [0, 1.2], pol: [0, 1.1], vort: [-wm, wm] }, aux: { angle: 'S' } };
   }
 }

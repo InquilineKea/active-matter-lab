@@ -33,19 +33,22 @@ function build(mode) {
   const names = Object.keys(S.M.presets);
   select(c, 'Preset', Object.fromEntries(names.map((n) => [n, n])), names[0], (n) => { S.p = { ...defaults(S.M), ...S.M.presets[n] }; controls(); init(); });
   c.append(el('div', { id: 'params' }));
+  if (mode === 'mips') material(c);
   c.append(el('h3', {}, 'Run'));
   const run = el('button', { class: 'on', onclick: () => { S.running = !S.running; run.textContent = S.running ? 'Pause' : 'Run'; run.classList.toggle('on', S.running); worker.postMessage({ type: 'run', on: S.running }); } }, 'Pause');
   S.running = true;
   c.append(el('div', { class: 'btns' }, run, el('button', { onclick: () => worker.postMessage({ type: 'step', n: mode === 'kuramoto' ? 4 : 1 }) }, 'Step'), el('button', { onclick: init }, 'Reset'), el('button', { onclick: () => { S.seed++; init(); } }, 'New seed')));
   slider(c, 'Steps per frame (0 = as fast as possible)', { min: 0, max: 64, step: 1, value: S.cap }, (v) => { S.cap = v; worker.postMessage({ type: 'cap', cap: v }); });
-  if (Object.keys(S.M.views).length > 1) select(c, 'Colour by', S.M.views, S.view, (v) => { S.view = v; if (renderer.last) renderer.draw(renderer.last[0], v); });
+  if (Object.keys(S.M.views).length > 1) select(c, 'Colour by', S.M.views, S.view, (v) => { S.view = v; if (VIEWNOTE[v]) $('legend').innerHTML = VIEWNOTE[v]; if (renderer.last) renderer.draw(renderer.last[0], v); });
   check(c, 'Track largest Lyapunov exponent (doubles the cost)', S.lyap, (v) => { S.lyap = v; S.hist.lyap = []; S.hist.lyapLast = []; worker.postMessage({ type: 'lyap', on: v }); });
-  c.append(el('div', { class: 'err', id: 'err' }), el('div', { class: 'note', id: 'note' }));
+  c.append(el('div', { class: 'err', id: 'err' }), el('h3', {}, 'Laboratory systems'), el('div', { class: 'note', id: 'note' }));
+  $('note').innerHTML = SYSTEMS[mode];
   controls();
   const r = $('charts'); r.innerHTML = ''; S.charts = [];
   for (const ch of S.M.charts) { const b = chartBox(r, ch.title); b.setNote(legend(ch.keys)); S.charts.push({ ...ch, cv: b.cv }); }
   S.lyapBox = chartBox(r, 'Largest Lyapunov exponent');
-  if (mode === 'mips') S.histBox = chartBox(r, 'Local packing-fraction distribution');
+  if (mode === 'mips') { S.histBox = chartBox(r, 'Local packing-fraction distribution'); S.grBox = chartBox(r, 'Radial distribution function g(r)'); S.grBox.setNote('peaks at 1, √3, 2 diameters mark triangular packing'); }
+  if (mode === 'nrch') { S.skBox = chartBox(r, 'Structure factor S(k) of φ₁ (what small-angle scattering measures)'); S.coBox = chartBox(r, 'Coarsening: domain size 2π/⟨k⟩ against time (log–log)'); }
   if (mode === 'nrch' || mode === 'nematic') {
     S.dispBox = chartBox(r, 'Dispersion relation about the uniform state');
     S.psBox = chartBox(r, 'Pseudospectrum of the linear operator'); S.psBox.cv.classList.add('tall');
@@ -111,13 +114,27 @@ function drawPseudo(cv, data, box, nx, ny, fam) {
 
 function onStats(d) {
   const h = S.hist; h.t.push(d.t);
-  for (const [k, v] of Object.entries(d.stats)) if (typeof v === 'number') (h[k] ||= []).push(v);
+  for (const [k, v] of Object.entries(d.stats)) if (typeof v === 'number' || v === null) (h[k] ||= []).push(v ?? NaN);
   h.lyap.push(d.lyap ? d.lyap.value : NaN); h.lyapLast.push(d.lyap ? d.lyap.last : NaN);
   if (h.t.length > 3000) for (const a of Object.values(h)) a.splice(0, 1000);
   for (const ch of S.charts) drawChart(ch.cv, { series: Object.entries(ch.keys).map(([k, [, color]]) => ({ x: h.t, y: h[k] || [], color })), yr: ch.yr, xlabel: 'time' });
   drawChart(S.lyapBox.cv, { series: [{ x: h.t, y: h.lyapLast, color: '#39424e', width: 1 }, { x: h.t, y: h.lyap, color: '#ff5c5c' }, { x: [h.t[0], d.t], y: [0, 0], color: '#8b96a5', dash: [3, 3], width: 1 }], xlabel: 'time' });
   S.lyapBox.setNote(d.lyap ? `running mean <b>${fmt(d.lyap.value, 3)}</b> per unit time (grey: instantaneous)` : 'off');
   if (S.histBox && d.stats.hist) drawChart(S.histBox.cv, { series: [{ x: Array.from(d.stats.hist, (_, i) => 0.05 * (i + 0.5)), y: Array.from(d.stats.hist), color: '#58a6ff' }, { x: [S.p.phi, S.p.phi], y: [0, Math.max(...d.stats.hist)], color: '#8b96a5', dash: [3, 3] }], xlabel: 'local packing fraction (dashed: mean)' });
+  if (S.grBox && d.stats.gr) drawChart(S.grBox.cv, { series: [{ x: d.stats.gr.r, y: d.stats.gr.g, color: '#58a6ff' }, { x: [0, 4], y: [1, 1], color: '#8b96a5', dash: [3, 3], width: 1 }], xr: [0, d.stats.gr.r[79] + 0.025], xlabel: 'r / particle diameter' });
+  if (S.skBox && d.spectrum && S.lin) drawChart(S.skBox.cv, { series: [{ x: S.lin.ks, y: d.spectrum.slice(1, S.lin.ks.length + 1).map((v) => v * S.p.n * S.p.n), color: '#58a6ff' }], vlines: [{ x: 1 / Math.sqrt(2 * S.p.kappa), color: '#8b96a5', label: 'Cahn fastest mode' }], xr: [0, 1.6], xlabel: 'wavenumber k' });
+  if (S.coBox && h.len) {
+    const lt = [], ll = []; for (let i = 0; i < h.t.length; i++) if (h.t[i] > 1 && h.len[i] > 0) { lt.push(Math.log10(h.t[i])); ll.push(Math.log10(h.len[i])); }
+    const series = [{ x: lt, y: ll, color: '#d2a8ff' }]; let note = 'exponent appears once t > 60';
+    if (d.t > 60) { // least-squares slope over the last factor of 3 in time
+      const lo = Math.log10(d.t / 3); let n = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+      for (let i = 0; i < lt.length; i++) if (lt[i] >= lo) { n++; sx += lt[i]; sy += ll[i]; sxx += lt[i] * lt[i]; sxy += lt[i] * ll[i]; }
+      const b = (n * sxy - sx * sy) / (n * sxx - sx * sx), xe = lt[lt.length - 1], ye = ll[ll.length - 1];
+      series.push({ x: [lo, xe], y: [ye - (xe - lo) / 3, ye], color: '#8b96a5', dash: [4, 3], width: 1 });
+      note = `growth exponent over the last factor of 3 in time: <b>${fmt(b, 2)}</b> (dashed: t^⅓, Lifshitz–Slyozov, expected only for α = 0)`;
+    }
+    S.coBox.setNote(note); drawChart(S.coBox.cv, { series, xlabel: 'log₁₀ time' });
+  }
   if (d.spectrum && S.lin && S.lin.ks) {
     if (S.prevSpec && d.t > S.prevSpec.t) {
       const dt = d.t - S.prevSpec.t, k = [], r = [];
@@ -133,7 +150,8 @@ function hud(rate) {
   if (rate !== undefined) S.rate = rate;
   const lines = [`<b>${S.M.title}</b>`, `t ${d.t.toFixed(2)}   step ${d.steps}   ${Math.round(S.rate || 0)} steps/s`];
   const labels = Object.assign({}, ...S.M.charts.map((c) => c.keys));
-  lines.push(Object.entries(d.stats).filter(([k, v]) => typeof v === 'number' && labels[k]).map(([k, v]) => `${labels[k][0]} ${fmt(v, 3)}`).join('   '));
+  const items = Object.entries(d.stats).filter(([k, v]) => typeof v === 'number' && labels[k]).map(([k, v]) => `${labels[k][0]} ${fmt(v, 3)}`);
+  for (let i = 0; i < items.length; i += 3) lines.push(items.slice(i, i + 3).join('   '));
   for (const [k, v] of Object.entries(d.conserved)) { const dr = v - d.conserved0[k]; lines.push(`${k} ${fmt(v, 6)}  (drift ${dr === 0 ? '0' : dr.toExponential(1)})`); }
   if (d.lyap) lines.push(`largest Lyapunov exponent ${fmt(d.lyap.value, 3)}  (averaged over t = ${d.lyap.T.toFixed(0)})`);
   if (S.lin && S.lin.sm) lines.push(`linear growth: fastest ${fmt(S.lin.sm.spectralAbscissa, 3)} at k = ${fmt(S.lin.sm.fastest.k, 3)}; transient bound ${fmt(S.lin.sm.numericalAbscissa, 3)}`);
@@ -146,6 +164,37 @@ worker.onmessage = ({ data: d }) => {
   if (d.type === 'frame') { renderer.draw(d.frame, S.view); hud(d.rate); }
   else if (d.type === 'stats') onStats(d);
   else if (d.type === 'error') $('err').textContent = d.message;
+};
+
+// Stokes-Einstein mapping from a real colloid to the model's dimensionless numbers (sphere in water at 25 C)
+function material(c) {
+  const m = (S.mat = { d: 2, v: 10 }), kT = 1.380649e-23 * 298.15, eta = 0.89e-3;
+  c.append(el('h3', {}, 'Material: colloid in water, 25 °C'));
+  const out = el('div', { class: 'note' });
+  const apply = (push) => {
+    const d = m.d * 1e-6, v = m.v * 1e-6, Dr = kT / (Math.PI * eta * d ** 3), Dt = kT / (3 * Math.PI * eta * d);
+    const Pe = v / (d * Dr), DtM = Dt / (d * v);
+    out.innerHTML = `Stokes–Einstein: D<sub>r</sub> = ${fmt(Dr, 3)} s⁻¹, D<sub>t</sub> = ${fmt(Dt * 1e12, 3)} µm²/s → Pe = <b>${fmt(Pe, 3)}</b>, D<sub>t</sub> = ${fmt(DtM, 2)} in model units. One model time unit = ${fmt(m.d / m.v, 2)} s; box side = ${fmt(Math.sqrt((S.p.N * Math.PI) / (4 * S.p.phi)) * m.d, 3)} µm.` + (Pe > 200 || Pe < 1 || DtM > 0.2 ? ' <b>Outside the slider range; clamped.</b>' : '');
+    if (!push) return;
+    Object.assign(S.p, { v0: 1, Pe: Math.round(Math.min(200, Math.max(1, Pe))), Dt: Math.round(Math.min(0.2, DtM) / 0.005) * 0.005 });
+    worker.postMessage({ type: 'set', params: { v0: S.p.v0, Pe: S.p.Pe, Dt: S.p.Dt } }); controls();
+  };
+  slider(c, 'particle diameter (µm)', { min: 0.5, max: 5, step: 0.1, value: m.d, fmt: (v) => ' ' + v }, (v) => { m.d = v; apply(true); });
+  slider(c, 'swim speed (µm/s)', { min: 1, max: 50, step: 1, value: m.v, fmt: (v) => ' ' + v }, (v) => { m.v = v; apply(true); });
+  c.append(out); apply(false);
+}
+const SYSTEMS = {
+  mips: 'Self-propelled Janus colloids: carbon-capped silica in water–lutidine under light (Buttinoni et al., PRL 2013) and light-activated haematite "living crystals" (Palacci et al., Science 2013). The clusters are polycrystalline: colour by ψ₆ to see grains and grain boundaries. The model keeps only propulsion, rotational diffusion and soft repulsion; no hydrodynamic or phoretic interactions.',
+  nrch: 'With α = 0 this is the Cahn–Hilliard model of spinodal decomposition in binary alloys (e.g. Fe–Cr), polymer blends and glasses; S(k) is the small-angle scattering ring, and late-stage coarsening follows t^⅓. With α ≠ 0 it describes mixtures whose species chase each other, e.g. catalytically active colloids (Saha et al., PRX 2020; You et al., PNAS 2020). Units are dimensionless: lengths in interface widths.',
+  nematic: 'Microtubule–kinesin films at an oil–water interface (Sanchez et al., Nature 2012), bacteria in lyotropic liquid crystals, and epithelial cell layers. K is the Frank elastic constant in the one-constant approximation; the crossed-polariser view shows the schlieren texture a polarising microscope would record, with two dark brushes meeting at each ±½ disclination.',
+  kuramoto: 'Chimera states have been observed in coupled Belousov–Zhabotinsky chemical oscillators (Tinsley et al., Nature Physics 2012), optical coupled-map lattices (Hagerstrom et al., 2012) and coupled metronomes (Martens et al., PNAS 2013). The phase model is the weak-coupling limit of such oscillator arrays.',
+};
+const VIEWNOTE = {
+  psi6: '<b>Crystal grains.</b> Hue is the local lattice orientation (argument of ψ₆); grey particles are disordered (gas or grain boundary).',
+  nb: '<b>Each disc is a self-propelled particle.</b> Yellow: six neighbours (dense phase); blue: none (gas).',
+  theta: '<b>Hue is the swimming direction.</b> Particles at a cluster surface point inward.',
+  pol: '<b>Crossed polarisers.</b> Bright where the director is at 45° to the polarisers; two dark brushes meet at each ±½ defect.',
+  angle: '<b>Hue is the director angle,</b> brightness the order S. Dark points are ±½ defects.',
 };
 
 // verification tab

@@ -17,6 +17,19 @@ Layout and worker protocol follow the earlier "Aging regimes lab".
 
 Field models use integrating-factor Heun steps with 2/3 dealiasing. Equations are at the top of each file in `src/models/`.
 
+## Materials-science content
+
+- **Binary alloy (Cahn–Hilliard) presets** in the NRCH mode (alpha = 0): spinodal decomposition and off-critical precipitates,
+  with the structure factor S(k), free energy, and a live coarsening exponent against the Lifshitz–Slyozov t^(1/3) law.
+  On a 64² grid to t = 1000 the measured exponent was 0.24–0.32 depending on seed.
+- **Crystallinity of MIPS clusters**: hexatic order psi6 per particle (view "crystal grains" colours lattice orientation,
+  so grain boundaries are visible), and the radial distribution function g(r).
+- **Stokes–Einstein panel** (MIPS): choose particle diameter and swim speed for a sphere in water at 25 °C; the Péclet
+  number and translational diffusion follow, and model time and box size are reported in seconds and micrometres.
+- **Crossed-polariser view** (nematic): intensity sin²(2θ)·S², the schlieren texture of a polarising microscope, plus
+  defect spacing in units of the active length sqrt(K/|alpha|).
+- **Laboratory systems** note in each mode naming experimental realisations. Parameters are not fitted to any of them.
+
 ## Read-outs
 
 - **Largest Lyapunov exponent** (all modes): a shadow copy at distance 1e-7 is advanced with the same steps and the

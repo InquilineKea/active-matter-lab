@@ -10,17 +10,18 @@ void main(){
   vec3 c;
   if (map == 0) { float s = 2. * t - 1.; c = s < 0. ? mix(vec3(.07,.08,.1), vec3(.25,.6,1.), -s) : mix(vec3(.07,.08,.1), vec3(1.,.62,.15), s); }
   else if (map == 1) c = seq(t);
+  else if (map == 3) c = vec3(t) * vec3(1., .97, .9);
   else c = hue(t) * clamp(texture(g, uv).r, 0., 1.);
   o = vec4(c, 1.);
 }`;
 const VS_PTS = `#version 300 es
-in vec2 p; in vec2 c; out vec2 vc; uniform float size; void main(){ vc = c; gl_Position = vec4(p * 2. - 1., 0., 1.); gl_PointSize = size; }`;
+in vec2 p; in vec4 c; out vec4 vc; uniform float size; void main(){ vc = c; gl_Position = vec4(p * 2. - 1., 0., 1.); gl_PointSize = size; }`;
 const FS_PTS = `#version 300 es
-precision highp float; in vec2 vc; out vec4 o; uniform int map;
+precision highp float; in vec4 vc; out vec4 o; uniform int map;
 vec3 hue(float h){ return clamp(abs(mod(h * 6. + vec3(0., 4., 2.), 6.) - 3.) - 1., 0., 1.); }
 void main(){
   vec2 d = gl_PointCoord - .5; float r = dot(d, d); if (r > .25) discard;
-  vec3 c = map == 0 ? mix(mix(vec3(.2,.35,.8), vec3(.2,.8,.7), clamp(vc.x / 3., 0., 1.)), vec3(1.,.8,.2), clamp((vc.x - 3.) / 3., 0., 1.)) : hue(fract(vc.y / 6.2831853));
+  vec3 c = map == 0 ? mix(mix(vec3(.2,.35,.8), vec3(.2,.8,.7), clamp(vc.x / 3., 0., 1.)), vec3(1.,.8,.2), clamp((vc.x - 3.) / 3., 0., 1.)) : map == 1 ? hue(fract(vc.y / 6.2831853)) : mix(vec3(.16,.19,.24), hue(fract(vc.w / 6.2831853)), smoothstep(.35, .8, vc.z));
   o = vec4(c * (1. - 1.6 * r), 1.);
 }`;
 
@@ -60,14 +61,14 @@ export class Renderer {
       gl.useProgram(this.pf);
       gl.uniform1i(gl.getUniformLocation(this.pf, 'f'), 0); gl.uniform1i(gl.getUniformLocation(this.pf, 'g'), 1);
       gl.uniform2fv(gl.getUniformLocation(this.pf, 'rng'), frame.range[view]);
-      gl.uniform1i(gl.getUniformLocation(this.pf, 'map'), { diverging: 0, sequential: 1, director: 2 }[frame.maps[view]]);
+      gl.uniform1i(gl.getUniformLocation(this.pf, 'map'), { diverging: 0, sequential: 1, director: 2, grey: 3 }[frame.maps[view]]);
       const a = gl.getAttribLocation(this.pf, 'a'); gl.bindBuffer(gl.ARRAY_BUFFER, this.quad); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     } else {
       gl.useProgram(this.pp);
-      const bind = (buf, name, data) => { const l = gl.getAttribLocation(this.pp, name); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 0, 0); };
-      bind(this.bp, 'p', frame.pos); bind(this.bc, 'c', frame.col);
-      gl.uniform1f(gl.getUniformLocation(this.pp, 'size'), Math.max(1.5, this.px / frame.L)); gl.uniform1i(gl.getUniformLocation(this.pp, 'map'), view === 'theta' ? 1 : 0);
+      const bind = (buf, name, data, sz = 2) => { const l = gl.getAttribLocation(this.pp, name); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, sz, gl.FLOAT, false, 0, 0); };
+      bind(this.bp, 'p', frame.pos); bind(this.bc, 'c', frame.col, 4);
+      gl.uniform1f(gl.getUniformLocation(this.pp, 'size'), Math.max(1.5, this.px / frame.L)); gl.uniform1i(gl.getUniformLocation(this.pp, 'map'), { nb: 0, theta: 1, psi6: 2 }[view]);
       gl.drawArrays(gl.POINTS, 0, frame.N);
     }
   }
@@ -79,7 +80,7 @@ export class Renderer {
   }
   pts2d(frame) {
     const c = this.ctx, s = this.px, r = Math.max(1, s / frame.L / 2); c.fillStyle = '#0e1116'; c.fillRect(0, 0, s, s);
-    for (let i = 0; i < frame.N; i++) { c.fillStyle = frame.col[2 * i] >= 4 ? '#ffcc33' : '#3a6fd8'; c.fillRect(frame.pos[2 * i] * s - r, (1 - frame.pos[2 * i + 1]) * s - r, 2 * r, 2 * r); }
+    for (let i = 0; i < frame.N; i++) { c.fillStyle = frame.col[4 * i] >= 4 ? '#ffcc33' : '#3a6fd8'; c.fillRect(frame.pos[2 * i] * s - r, (1 - frame.pos[2 * i + 1]) * s - r, 2 * r, 2 * r); }
   }
   // top: phase against position; bottom: space-time raster, newest row at the bottom
   ring(frame) {
