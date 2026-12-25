@@ -53,3 +53,31 @@ Field models use integrating-factor Heun steps with 2/3 dealiasing. Equations ar
 - Discs are soft (harmonic), so dense-phase densities exceed hard-disc values.
 - The pseudospectrum is of the linearisation about the uniform state, not of the evolving pattern.
 - The Kuramoto chimera depends on the initial condition; some seeds fall into full synchrony.
+
+## Physical units
+
+Each mode has a material panel that converts the dimensionless model to SI through quantities an experiment measures (`src/units.js`); the HUD then shows time, box size and pattern sizes in those units.
+
+| Mode | Inputs | Mapping |
+|---|---|---|
+| MIPS | particle diameter, swim speed (water, 25 °C) | Stokes–Einstein gives D_r, D_t, hence Pe; length = diameter, time = diameter / speed |
+| Cahn–Hilliard | interface width ξ, interdiffusion coefficient D | length = ξ, time = ξ²/D; reports Cahn's spinodal wavelength and e-folding time |
+| Active nematic | active length √(K/\|α\|), rms flow speed | lengths from the active length; time by matching the model's current rms flow speed |
+| Kuramoto | oscillator period, coupling rate ÷ frequency | time = 1 / coupling rate |
+
+Only the colloid panel derives model parameters from first principles. The alloy and nematic defaults are order-of-magnitude choices (few-nm Fe–Cr decomposition over hours at 500 °C; flow of a few µm/s in microtubule films), not fitted values.
+
+## References
+
+- Buttinoni et al., Phys. Rev. Lett. 110, 238301 (2013), doi:10.1103/PhysRevLett.110.238301
+- Palacci et al., Science 339, 936 (2013), doi:10.1126/science.1230020
+- Saha, Agudo-Canalejo, Golestanian, Phys. Rev. X 10, 041009 (2020), doi:10.1103/PhysRevX.10.041009
+- You, Baskaran, Marchetti, PNAS 117, 19767 (2020), doi:10.1073/pnas.2010318117
+- Lifshitz, Slyozov, J. Phys. Chem. Solids 19, 35 (1961), doi:10.1016/0022-3697(61)90054-3
+- Xu et al., Metall. Mater. Trans. A 47, 5942 (2016), doi:10.1007/s11661-016-3800-4 (Fe–Cr aged at 500 °C)
+- Sanchez et al., Nature 491, 431 (2012), doi:10.1038/nature11591
+- Giomi, Phys. Rev. X 5, 031003 (2015), doi:10.1103/PhysRevX.5.031003
+- Abrams, Strogatz, Phys. Rev. Lett. 93, 174102 (2004), doi:10.1103/PhysRevLett.93.174102
+- Tinsley et al., Nat. Phys. 8, 662 (2012), doi:10.1038/nphys2371
+- Hagerstrom et al., Nat. Phys. 8, 658 (2012), doi:10.1038/nphys2372
+- Martens et al., PNAS 110, 10563 (2013), doi:10.1073/pnas.1302880110

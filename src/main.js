@@ -1,6 +1,7 @@
 import { MODELS, defaults } from './models/index.js';
 import { Renderer } from './render.js';
 import { el, select, slider, check, chartBox, drawChart } from './ui.js';
+import { colloid, alloy, nematicUnits, oscillator, fmtLength, fmtTime } from './units.js';
 import { family, summary, pseudospectrum, eig2, nrchJ, nematicJ, kuramotoRates } from './linear.js';
 
 const $ = (id) => document.getElementById(id);
@@ -33,7 +34,7 @@ function build(mode) {
   const names = Object.keys(S.M.presets);
   select(c, 'Preset', Object.fromEntries(names.map((n) => [n, n])), names[0], (n) => { S.p = { ...defaults(S.M), ...S.M.presets[n] }; controls(); init(); });
   c.append(el('div', { id: 'params' }));
-  if (mode === 'mips') material(c);
+  S.units = null; ({ mips: material, nrch: alloyPanel, nematic: nematicPanel, kuramoto: oscPanel })[mode](c);
   c.append(el('h3', {}, 'Run'));
   const run = el('button', { class: 'on', onclick: () => { S.running = !S.running; run.textContent = S.running ? 'Pause' : 'Run'; run.classList.toggle('on', S.running); worker.postMessage({ type: 'run', on: S.running }); } }, 'Pause');
   S.running = true;
@@ -115,6 +116,7 @@ function drawPseudo(cv, data, box, nx, ny, fam) {
 function onStats(d) {
   const h = S.hist; h.t.push(d.t);
   for (const [k, v] of Object.entries(d.stats)) if (typeof v === 'number' || v === null) (h[k] ||= []).push(v ?? NaN);
+  if (S.mode === 'nematic' && S.matRefresh && h.t.length % 10 === 0) S.matRefresh();
   h.lyap.push(d.lyap ? d.lyap.value : NaN); h.lyapLast.push(d.lyap ? d.lyap.last : NaN);
   if (h.t.length > 3000) for (const a of Object.values(h)) a.splice(0, 1000);
   for (const ch of S.charts) drawChart(ch.cv, { series: Object.entries(ch.keys).map(([k, [, color]]) => ({ x: h.t, y: h[k] || [], color })), yr: ch.yr, xlabel: 'time' });
@@ -155,6 +157,10 @@ function hud(rate) {
   for (let i = 0; i < items.length; i += 3) lines.push(items.slice(i, i + 3).join('   '));
   for (const [k, v] of Object.entries(d.conserved)) { const dr = v - d.conserved0[k]; lines.push(`${k} ${fmt(v, 6)}  (drift ${dr === 0 ? '0' : dr.toExponential(1)})`); }
   if (d.lyap) lines.push(`largest Lyapunov exponent ${fmt(d.lyap.value, 3)}  (averaged over t = ${d.lyap.T.toFixed(0)})`);
+  if (S.units) { const u = S.units(), st = d.stats, ph = [];
+    if (u.T) ph.push(`t = ${fmtTime(d.t * u.T)}` + (u.period ? ` (${fmt((d.t * u.T) / u.period, 3)} periods)` : ''));
+    if (u.L) { ph.push(`box ${fmtLength(u.box * u.L)}`); if (st.len) ph.push(`domain size ${fmtLength(st.len * u.L)}`); if (st.spacing) ph.push(`defect spacing ${fmtLength(st.spacing * Math.sqrt(S.p.K / Math.abs(S.p.alpha)) * u.L)}`); }
+    if (ph.length) lines.push(`<b>physical</b>  ${ph.join('   ')}`); }
   if (S.lin && S.lin.sm) lines.push(`linear growth: fastest ${fmt(S.lin.sm.spectralAbscissa, 3)} at k = ${fmt(S.lin.sm.fastest.k, 3)}; transient bound ${fmt(S.lin.sm.numericalAbscissa, 3)}`);
   $('hud').innerHTML = lines.join('\n');
 }
@@ -167,28 +173,71 @@ worker.onmessage = ({ data: d }) => {
   else if (d.type === 'error') $('err').textContent = d.message;
 };
 
-// Stokes-Einstein mapping from a real colloid to the model's dimensionless numbers (sphere in water at 25 C)
+// Physical-unit panels: each maps the dimensionless model onto a material through quantities an experiment measures.
+function unitPanel(c, title, sliders, text) {
+  c.append(el('h3', {}, title));
+  const out = el('div', { class: 'note' }), refresh = (push) => { out.innerHTML = text(push === true); };
+  S.matRefresh = refresh;
+  for (const [label, o, set] of sliders) slider(c, label, o, (v) => { set(v); refresh(true); });
+  c.append(out); refresh(false);
+}
 function material(c) {
-  const m = (S.mat = { d: 2, v: 10 }), kT = 1.380649e-23 * 298.15, eta = 0.89e-3;
-  c.append(el('h3', {}, 'Material: colloid in water, 25 °C'));
-  const out = el('div', { class: 'note' });
-  const apply = (push) => {
-    const d = m.d * 1e-6, v = m.v * 1e-6, Dr = kT / (Math.PI * eta * d ** 3), Dt = kT / (3 * Math.PI * eta * d);
-    const Pe = v / (d * Dr), DtM = Dt / (d * v), PeS = Math.round(Math.min(200, Math.max(1, Pe))), DtS = Math.round(Math.min(0.2, DtM) / 0.005) * 0.005;
+  const m = (S.mat = { d: 2, v: 10 });
+  S.units = () => { const u = colloid(m.d, m.v); return { L: u.L, T: S.p.v0 === 1 ? u.T : null, box: Math.sqrt((S.p.N * Math.PI) / (4 * S.p.phi)) }; };
+  unitPanel(c, 'Material: colloid in water, 25 °C', [
+    ['particle diameter (µm)', { min: 0.5, max: 5, step: 0.1, value: m.d, fmt: (v) => ' ' + v }, (v) => { m.d = v; }],
+    ['swim speed (µm/s)', { min: 1, max: 50, step: 1, value: m.v, fmt: (v) => ' ' + v }, (v) => { m.v = v; }],
+  ], (push) => {
+    const u = colloid(m.d, m.v), PeS = Math.round(Math.min(200, Math.max(1, u.Pe))), DtS = Math.round(Math.min(0.2, u.DtModel) / 0.005) * 0.005;
     if (push) { Object.assign(S.p, { v0: 1, Pe: PeS, Dt: DtS }); worker.postMessage({ type: 'set', params: { v0: 1, Pe: PeS, Dt: DtS } }); controls(); }
     const on = S.p.v0 === 1 && S.p.Pe === PeS && Math.abs(S.p.Dt - DtS) < 1e-9;
-    out.innerHTML = `Stokes–Einstein: D<sub>r</sub> = ${fmt(Dr, 3)} s⁻¹, D<sub>t</sub> = ${fmt(Dt * 1e12, 3)} µm²/s → Pe = <b>${fmt(Pe, 3)}</b>, D<sub>t</sub> = ${fmt(DtM, 2)} in model units. One model time unit = ${fmt(m.d / m.v, 2)} s; box side = ${fmt(Math.sqrt((S.p.N * Math.PI) / (4 * S.p.phi)) * m.d, 3)} µm.` + (Pe > 200 || Pe < 1 || DtM > 0.2 ? ' <b>Outside the slider range; clamped.</b>' : '') + (on ? ' <b>Applied to the simulation.</b>' : ` <b>Not applied:</b> the simulation is running with v₀ = ${S.p.v0}, Pe = ${S.p.Pe}, D<sub>t</sub> = ${S.p.Dt}. Move a slider here to apply this colloid.`);
-  };
-  S.matRefresh = () => apply(false);
-  slider(c, 'particle diameter (µm)', { min: 0.5, max: 5, step: 0.1, value: m.d, fmt: (v) => ' ' + v }, (v) => { m.d = v; apply(true); });
-  slider(c, 'swim speed (µm/s)', { min: 1, max: 50, step: 1, value: m.v, fmt: (v) => ' ' + v }, (v) => { m.v = v; apply(true); });
-  c.append(out); apply(false);
+    return `Stokes–Einstein: D<sub>r</sub> = ${fmt(u.Dr, 3)} s⁻¹, D<sub>t</sub> = ${fmt(u.Dt * 1e12, 3)} µm²/s → Pe = <b>${fmt(u.Pe, 3)}</b>, D<sub>t</sub> = ${fmt(u.DtModel, 2)} in model units. One model time unit = ${fmtTime(u.T)}; box side = ${fmtLength(S.units().box * u.L)}.` + (u.Pe > 200 || u.Pe < 1 || u.DtModel > 0.2 ? ' <b>Outside the slider range; clamped.</b>' : '') + (on ? ' <b>Applied to the simulation.</b>' : ` <b>Not applied:</b> the simulation is running with v₀ = ${S.p.v0}, Pe = ${S.p.Pe}, D<sub>t</sub> = ${S.p.Dt}. Move a slider here to apply this colloid.`);
+  });
+}
+function alloyPanel(c) {
+  const m = (S.mat = { xi: 0.5, logD: -21.6 });
+  S.units = () => ({ ...alloy(m.xi, 10 ** m.logD, S.p), box: S.p.n });
+  unitPanel(c, 'Material: binary alloy (length and time scales)', [
+    ['interface width ξ = √(κ/|f″|) (nm)', { min: 0.2, max: 5, step: 0.1, value: m.xi, fmt: (v) => ' ' + v }, (v) => { m.xi = v; }],
+    ['interdiffusion coefficient, log₁₀ D (m²/s)', { min: -25, max: -14, step: 0.1, value: m.logD, fmt: (v) => ' ' + v }, (v) => { m.logD = v; }],
+  ], () => {
+    const u = S.units(), sm = S.lin && S.lin.sm;
+    const pred = (rate, k) => (rate > 0 ? { wavelength: ((2 * Math.PI) / k) * u.L, efold: u.T / rate } : { wavelength: null, efold: null });
+    let two = '';
+    if (S.p.chi || S.p.alpha) { if (sm) Object.assign(u, pred(sm.spectralAbscissa, sm.fastest.k)); } // coupled fields: the full two-field linearisation
+    else { // uncoupled: each field has its own branch; take the fastest mode the grid resolves
+      const best = (j) => family('nrch', S.p).reduce((b, f) => (f.J[j] > b.J[j] ? f : b));
+      const b1 = best(0), b2 = best(3), q = pred(b2.J[3], b2.k); Object.assign(u, pred(b1.J[0], b1.k));
+      if (q.wavelength) two = ` The uncoupled second field φ₂ ${u.wavelength ? 'also decomposes' : 'is unstable and decomposes'}, at ${fmtLength(q.wavelength)} every ${fmtTime(q.efold)}.`;
+    }
+    return `One model length = ξ/√κ = ${fmtLength(u.L)}, one model time = ${fmtTime(u.T)}; box side = ${fmtLength(u.box * u.L)}.` + (u.wavelength ? ` Linear theory then predicts a spinodal wavelength of <b>${fmtLength(u.wavelength)}</b> growing e-fold every <b>${fmtTime(u.efold)}</b> at this composition.` : (S.p.chi || S.p.alpha ? ' The uniform state' : ' φ₁') + ' is linearly stable here: no spontaneous decomposition.') + two + ' The defaults put few-nanometre decomposition on a scale of hours to tens of hours, the regime of Fe–Cr aged at 500 °C; they are an order-of-magnitude choice, not a fitted diffusivity.' + (S.p.alpha ? ' With α ≠ 0 the same scales are applied, but the model is then no longer an alloy.' : '');
+  });
+}
+function nematicPanel(c) {
+  const m = (S.mat = { la: 50, v: 5 });
+  S.units = () => { const h = S.hist && S.hist.urms ? S.hist.urms.slice(-40).filter(Number.isFinite) : []; return { ...nematicUnits(m.la, m.v, S.p, h.length && S.hist.plus[S.hist.plus.length - 1] > 0 ? h.reduce((a, b) => a + b) / h.length : 0), box: S.p.n }; };
+  unitPanel(c, 'Material: microtubule–kinesin film (measured scales)', [
+    ['active length √(K/|α|) (µm)', { min: 5, max: 200, step: 5, value: m.la, fmt: (v) => ' ' + v }, (v) => { m.la = v; }],
+    ['rms flow speed (µm/s)', { min: 0.5, max: 20, step: 0.5, value: m.v, fmt: (v) => ' ' + v }, (v) => { m.v = v; }],
+  ], () => {
+    const u = S.units();
+    if (!u.L) return 'With α = 0 there is no active length; the film is a passive nematic and only relaxes.';
+    return `The model's active length is set equal to the measured one, so one grid cell = ${fmtLength(u.L)} and the box side = ${fmtLength(u.box * u.L)}. Time is calibrated by matching the model's current rms flow speed to the measured one` + (u.T ? `: one model time = ${fmtTime(u.T)}.` : ' once defects have formed.') + ' Flow speeds of a few µm/s at saturating ATP are reported for these films; the active length depends on ATP and motor concentration, so set it from your own images.';
+  });
+}
+function oscPanel(c) {
+  const m = (S.mat = { P: 1, eps: 0.05 });
+  S.units = () => ({ ...oscillator(m.P, m.eps), period: m.P });
+  unitPanel(c, 'Material: array of weakly coupled oscillators', [
+    ['natural period of one oscillator (s)', { min: 0.1, max: 120, step: 0.1, value: m.P, fmt: (v) => ' ' + v }, (v) => { m.P = v; }],
+    ['coupling rate ÷ natural frequency', { min: 0.005, max: 0.3, step: 0.005, value: m.eps, fmt: (v) => ' ' + v }, (v) => { m.eps = v; }],
+  ], () => { const u = S.units(); return `One model time = 1 / coupling rate = ${fmtTime(u.T)} = ${fmt(u.T / m.P, 3)} oscillation periods. The phase model holds only while this ratio is small (weak coupling). Periods near 1 s suit metronomes, tens of seconds suit Belousov–Zhabotinsky beads.`; });
 }
 const SYSTEMS = {
-  mips: 'Self-propelled Janus colloids: carbon-capped silica in water–lutidine under light (Buttinoni et al., PRL 2013) and light-activated haematite "living crystals" (Palacci et al., Science 2013). The clusters are polycrystalline: colour by ψ₆ to see grains and grain boundaries. The model keeps only propulsion, rotational diffusion and soft repulsion; no hydrodynamic or phoretic interactions.',
-  nrch: 'With α = 0 this is the Cahn–Hilliard model of spinodal decomposition in binary alloys (e.g. Fe–Cr), polymer blends and glasses; S(k) is the small-angle scattering ring, and late-stage coarsening follows t^⅓. With α ≠ 0 it describes mixtures whose species chase each other, e.g. catalytically active colloids (Saha et al., PRX 2020; You et al., PNAS 2020). Units are dimensionless: lengths in interface widths.',
-  nematic: 'Microtubule–kinesin films at an oil–water interface (Sanchez et al., Nature 2012), bacteria in lyotropic liquid crystals, and epithelial cell layers. K is the Frank elastic constant in the one-constant approximation; the crossed-polariser view shows the schlieren texture a polarising microscope would record, with two dark brushes meeting at each ±½ disclination.',
-  kuramoto: 'Chimera states have been observed in coupled Belousov–Zhabotinsky chemical oscillators (Tinsley et al., Nature Physics 2012), optical coupled-map lattices (Hagerstrom et al., 2012) and coupled metronomes (Martens et al., PNAS 2013). The phase model is the weak-coupling limit of such oscillator arrays.',
+  mips: 'Self-propelled Janus colloids: carbon-capped silica in water–lutidine under light (Buttinoni et al., Phys. Rev. Lett. 110, 238301, 2013) and light-activated haematite "living crystals" (Palacci et al., Science 339, 936, 2013). The clusters are polycrystalline: colour by ψ₆ to see grains and grain boundaries. The model keeps only propulsion, rotational diffusion and soft repulsion; no hydrodynamic or phoretic interactions.',
+  nrch: 'With α = 0 this is the Cahn–Hilliard model of spinodal decomposition in binary alloys (e.g. Fe–Cr), polymer blends and glasses; S(k) is the small-angle scattering ring, and late-stage coarsening follows t^⅓. With α ≠ 0 it describes mixtures whose species chase each other, e.g. catalytically active colloids (Saha et al., Phys. Rev. X 10, 041009, 2020; You et al., PNAS 117, 19767, 2020). Units are dimensionless: lengths in interface widths.',
+  nematic: 'Microtubule–kinesin films at an oil–water interface (Sanchez et al., Nature 491, 431, 2012), bacteria in lyotropic liquid crystals, and epithelial cell layers. K is the Frank elastic constant in the one-constant approximation; the crossed-polariser view shows the schlieren texture a polarising microscope would record, with two dark brushes meeting at each ±½ disclination.',
+  kuramoto: 'Chimera states have been observed in coupled Belousov–Zhabotinsky chemical oscillators (Tinsley et al., Nat. Phys. 8, 662, 2012), optical coupled-map lattices (Hagerstrom et al., Nat. Phys. 8, 658, 2012) and coupled metronomes (Martens et al., PNAS 110, 10563, 2013). The phase model is the weak-coupling limit of such oscillator arrays.',
 };
 const VIEWNOTE = {
   psi6: '<b>Crystal grains.</b> Hue is the local lattice orientation (argument of ψ₆); grey particles are disordered (gas or grain boundary).',

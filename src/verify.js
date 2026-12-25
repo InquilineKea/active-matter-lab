@@ -7,6 +7,7 @@ import { Nematic } from './models/nematic.js';
 import { Kuramoto } from './models/kuramoto.js';
 import { defaults } from './models/index.js';
 import { Lyapunov } from './lyapunov.js';
+import { colloid, alloy, nematicUnits, oscillator } from './units.js';
 import { nrchJ, nematicJ, eig2, sigmaMin, kuramotoRates } from './linear.js';
 
 const rel = (got, want) => Math.abs(got - want) / Math.max(Math.abs(want), 1e-300);
@@ -121,6 +122,19 @@ export const CHECKS = [
     const dn = Math.min(Math.hypot(z[0] - en.re[0], z[1] - en.im[0]), Math.hypot(z[0] - en.re[1], z[1] - en.im[1]));
     return [check('Pseudospectrum', 'normal (reciprocal) Jacobian: σ_min(z − J) equals distance to the spectrum', sigmaMin(J, ...z), dist, 1e-12),
       check('Pseudospectrum', 'non-normal Jacobian: σ_min(z − J) is below the distance to the spectrum', sigmaMin(Jn, ...z) < dn ? 1 : 0, 1, 0)];
+  }],
+  ['Physical units', () => {
+    const c = colloid(1, 10), p = { m1: 0.3, kappa: 1.5 }, D = 2.5e-22, u = alloy(0.5, D, p), k = (2 * Math.PI) / u.wavelength;
+    // dimensional Cahn growth rate R(k) = D k^2 (1 - 3 c0^2 - kappa xi^2 k^2), against the model Jacobian converted with the same scales
+    const model = nrchJ({ ...p, m2: 0, chi: 0, alpha: 0 }, (k * u.L) ** 2)[0] / u.T, cahn = D * k * k * (1 - 3 * p.m1 ** 2 - p.kappa * (u.L * k) ** 2);
+    const n = nematicUnits(50, 5, { K: 2, alpha: -0.5 }, 0.3);
+    return [check('Physical units', 'Stokes–Einstein D_t of a 1 µm sphere in water at 25 °C (µm²/s)', c.Dt * 1e12, 0.4907, 1e-3),
+      check('Physical units', 'Péclet number equals v d / (3 D_t) for a sphere (D_r = 3 D_t / d²)', c.Pe, (10e-6 * 1e-6) / (3 * c.Dt), 1e-12),
+      check('Physical units', 'alloy: model growth rate in s⁻¹ equals dimensional Cahn rate at the fastest wavelength', model, cahn, 1e-12),
+      check('Physical units', 'alloy: spinodal wavelength 2π ξ √(2/(1 − 3c₀²)) is independent of the model κ (nm)', u.wavelength * 1e9, 2 * Math.PI * 0.5 * Math.sqrt(2 / (1 - 3 * p.m1 ** 2)), 1e-12),
+      check('Physical units', 'alloy: e-folding time equals 1 / (fastest Cahn rate)', u.efold, 1 / cahn, 1e-12),
+      check('Physical units', 'nematic: model active length maps onto the measured 50 µm', Math.sqrt(2 / 0.5) * n.L * 1e6, 50, 1e-12),
+      check('Physical units', 'oscillators: one model time is 1/(2πε) periods', oscillator(2, 0.05).T / 2, 1 / (2 * Math.PI * 0.05), 1e-12)];
   }],
 ];
 export function runAll(onGroup) { const all = []; for (const [name, fn] of CHECKS) { const r = fn(); all.push(...r); if (onGroup) onGroup(name, r); } return all; }
