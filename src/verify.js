@@ -131,6 +131,7 @@ export const CHECKS = [
     return [check('Physical units', 'Stokes–Einstein D_t of a 1 µm sphere in water at 25 °C (µm²/s)', c.Dt * 1e12, 0.4907, 1e-3),
       check('Physical units', 'Péclet number equals v d / (3 D_t) for a sphere (D_r = 3 D_t / d²)', c.Pe, (10e-6 * 1e-6) / (3 * c.Dt), 1e-12),
       check('Physical units', 'alloy: model growth rate in s⁻¹ equals dimensional Cahn rate at the fastest wavelength', model, cahn, 1e-12),
+      check('Physical units', 'alloy: spinodal wavelength 2π ξ √(2/(1 − 3c₀²)) is independent of the model κ (nm)', u.wavelength * 1e9, 2 * Math.PI * 0.5 * Math.sqrt(2 / (1 - 3 * p.m1 ** 2)), 1e-12),
       check('Physical units', 'alloy: e-folding time equals 1 / (fastest Cahn rate)', u.efold, 1 / cahn, 1e-12),
       check('Physical units', 'nematic: model active length maps onto the measured 50 µm', Math.sqrt(2 / 0.5) * n.L * 1e6, 50, 1e-12),
       check('Physical units', 'oscillators: one model time is 1/(2πε) periods', oscillator(2, 0.05).T / 2, 1 / (2 * Math.PI * 0.05), 1e-12)];

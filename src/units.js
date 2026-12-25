@@ -6,10 +6,11 @@ export function colloid(dUm, vUm, Tk = 298.15, eta = 0.89e-3) {
   const d = dUm * 1e-6, v = vUm * 1e-6, Dr = (kB * Tk) / (Math.PI * eta * d ** 3), Dt = (kB * Tk) / (3 * Math.PI * eta * d);
   return { Dr, Dt, Pe: v / (d * Dr), DtModel: Dt / (d * v), L: d, T: d / v };
 }
-// Cahn-Hilliard, d c/dt = M lap(f'(c) - kappa lap c): model length = xi = sqrt(kappa / |f''|), model time = xi^2 / D with D = M |f''|
+// Cahn-Hilliard, d c/dt = M lap(f'(c) - kappa lap c): the interface width xi = sqrt(kappa / |f''|) is sqrt(kappa) model lengths,
+// so model length = xi / sqrt(kappa); model time = (model length)^2 / D with D = M |f''|
 // the magnitude of the (negative) interdiffusion coefficient at the centre of the miscibility gap.
 export function alloy(xiNm, D, p) {
-  const L = xiNm * 1e-9, T = (L * L) / D, a = 1 - 3 * p.m1 * p.m1;
+  const L = (xiNm * 1e-9) / Math.sqrt(p.kappa), T = (L * L) / D, a = 1 - 3 * p.m1 * p.m1;
   return { L, T, wavelength: a > 0 ? 2 * Math.PI * Math.sqrt((2 * p.kappa) / a) * L : null, efold: a > 0 ? ((4 * p.kappa) / (a * a)) * T : null };
 }
 // Active nematic: the active length sqrt(K/|alpha|) and the rms flow speed are the two quantities an experiment measures directly.
