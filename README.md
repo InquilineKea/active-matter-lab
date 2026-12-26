@@ -4,6 +4,11 @@ Interactive sandbox for four non-equilibrium systems, each simulated in a Web Wo
 (Canvas 2D fallback), with a HUD, live order parameters, Lyapunov and pseudospectrum read-outs.
 Layout and worker protocol follow the earlier "Aging regimes lab".
 
+**Preliminary, AI-assisted work; not peer reviewed.** The simulations, the checks
+and this README were written by the Devin coding agent on 2026-12-25; apart from this disclosure, every
+commit that carries content is the agent's. The human contribution was the
+specification. The verification checks under "Read-outs" are the agent's own.
+
     npm install
     npm run dev     # http://127.0.0.1:5174   (?tab=mips|nrch|nematic|kuramoto)
     npm test        # conservation and dispersion-relation checks (about 20 s)
