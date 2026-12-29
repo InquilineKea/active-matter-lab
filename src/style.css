@@ -71,3 +71,22 @@ td.ok { color:#6fdd8b; font-weight:600; } td.no { color:#ff8a80; font-weight:600
 .card p { font-size: 13px; margin: 8px 0 12px; }
 #tab-intro.on { display: block; }
 .card h3 { text-transform: none; letter-spacing: 0; color: var(--fg); }
+/* Phones: one column, the picture first, then the controls, then the charts. */
+@media (max-width:860px) {
+  html, body { height:auto; }
+  header { min-width:0; height:auto; flex-wrap:wrap; gap:8px; padding:10px; }
+  .title span { display:block; margin:2px 0 0; }
+  nav { flex-wrap:wrap; }
+  nav button { padding:8px 10px; }
+  main { min-width:0; height:auto; }
+  .tab { height:auto; }
+  #tab-sim.on { display:flex; flex-direction:column; }
+  #tab-intro.on, #tab-verify.on { display:block; }
+  .view { order:-1; height:min(96vw,520px); min-height:300px; }
+  aside.left, aside.right { border:0; border-top:1px solid var(--line); overflow:visible; }
+  .hud { max-width:75%; font-size:10px; }
+  .legend { max-width:95%; font-size:10px; }
+  #verify { overflow-x:auto; }
+  #intro { padding:18px 14px 32px; }
+}
+@media (max-width:620px) { .cards { grid-template-columns:1fr; } }
